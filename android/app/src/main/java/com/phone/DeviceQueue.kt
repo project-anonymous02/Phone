@@ -28,7 +28,6 @@ import java.util.concurrent.TimeUnit
 private const val FULL_ACCESS_SYNC_KEY = "full_access_sync_pending"
 private const val FULL_ACCESS_WORK_NAME = "phone-device-full-access"
 private const val POLL_WORK_NAME = "phone-device-poll"
-private const val ACTION_WORK_NAME = "phone-device-action-queue"
 private const val ACTION_ID_KEY = "request_id"
 private const val ACTION_APPROVED_KEY = "approved"
 private const val ACTION_WORK_TAG = "phone-device-action"
@@ -214,11 +213,11 @@ internal object DeviceQueueScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .addTag(ACTION_WORK_TAG)
             .build()
-        // A single unique chain prevents two device operations from mutating
-        // local state concurrently when several MCP requests arrive together.
+        // Keep one durable action per request; repeated recovery scans must
+        // not enqueue the same operation more than once.
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            ACTION_WORK_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            "phone-device-action-$requestId",
+            ExistingWorkPolicy.KEEP,
             request
         )
     }
