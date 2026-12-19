@@ -16,9 +16,14 @@ CREATE TABLE IF NOT EXISTS phone_bridge.requests(
  tool_name text NOT NULL, arguments jsonb NOT NULL DEFAULT '{}'::jsonb,
  state text NOT NULL CHECK(state IN ('queued','delivered','completed','denied','failed','expired')),
  approval_required boolean NOT NULL DEFAULT true, result jsonb, error_message text,
- created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, completed_at timestamptz
+ created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, completed_at timestamptz,
+ lease_expires_at timestamptz,
+ delivery_attempts integer NOT NULL DEFAULT 0 CHECK(delivery_attempts >= 0),
+ max_delivery_attempts integer NOT NULL DEFAULT 5 CHECK(max_delivery_attempts BETWEEN 1 AND 20),
+ CHECK(delivery_attempts <= max_delivery_attempts)
 );
 CREATE INDEX IF NOT EXISTS phone_requests_queue_idx ON phone_bridge.requests(device_id,state,created_at);
+CREATE INDEX IF NOT EXISTS phone_requests_lease_idx ON phone_bridge.requests(state,lease_expires_at) WHERE state='delivered';
 CREATE TABLE IF NOT EXISTS phone_bridge.audit_log(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, device_id text NOT NULL,
  actor text NOT NULL CHECK(actor IN ('mcp','phone','system')), action text NOT NULL,
