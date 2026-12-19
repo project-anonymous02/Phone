@@ -1,12 +1,14 @@
 package com.phone
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,7 +52,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.phone.storage.DirectoryListing
+import com.phone.storage.GrantedDocumentTree
+import com.phone.storage.StorageBrowser
+import com.phone.storage.StorageEntry
+import com.phone.storage.StorageEntrySource
 import com.phone.storage.StorageInventory
+import com.phone.storage.StorageRoot
 import com.phone.storage.StorageSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,6 +78,7 @@ private enum class Destination(val title: String, val icon: ImageVector) {
     Security("Security", Icons.Default.Security),
     Settings("Settings", Icons.Default.Settings)
 }
+
 private enum class ConnectionSection(val title: String) {
     Status("Status"), McpUrl("MCP URL"), Log("Log")
 }
@@ -145,14 +154,19 @@ private fun PhoneApp() {
                     error = scanError,
                     onRefresh = { scope.launch { scanStorage() } },
                     onRequestPermissions = {
-                        val permissions = if (Build.VERSION.SDK_INT >= 33) {
-                            listOf(
+                        val permissions = when {
+                            Build.VERSION.SDK_INT >= 34 -> listOf(
+                                Manifest.permission.READ_MEDIA_IMAGES,
+                                Manifest.permission.READ_MEDIA_VIDEO,
+                                Manifest.permission.READ_MEDIA_AUDIO,
+                                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                            )
+                            Build.VERSION.SDK_INT >= 33 -> listOf(
                                 Manifest.permission.READ_MEDIA_IMAGES,
                                 Manifest.permission.READ_MEDIA_VIDEO,
                                 Manifest.permission.READ_MEDIA_AUDIO
                             )
-                        } else {
-                            listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                            else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
                         }
                         permissionLauncher.launch(permissions.toTypedArray())
                     }
@@ -196,66 +210,341 @@ private fun ExplorerScreen(
     onRefresh: () -> Unit,
     onRequestPermissions: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.height(8.dp))
-        Text("Storage inventory", style = MaterialTheme.typography.headlineSmall)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val browser = remember(context) { StorageBrowser(context) }
+
+    var selectedRoot by remember { mutableStateOf<StorageRoot?>(null) }
+    var selectedTree by remember { mutableStateOf<GrantedDocumentTree?>(null) }
+    var fileRelativePath by remember { mutableStateOf("") }
+    var documentParentId by remember { mutableStateOf<String?>(null) }
+    var documentAncestors by remember { mutableStateOf<List<String?>>(emptyList()) }
+    var listing by remember { mutableStateOf<DirectoryListing?>(null) }
+    var listingLoading by remember { mutableStateOf(false) }
+    var listingError by remember { mutableStateOf<String?>(null) }
+    var grantedTrees by remember { mutableStateOf<List<GrantedDocumentTree>>(emptyList()) }
+
+    fun loadFileDirectory(root: StorageRoot, relativePath: String) {
+        selectedRoot = root
+        selectedTree = null
+        fileRelativePath = relativePath
+        listingLoading = true
+        listingError = null
+        scope.launch {
+            try {
+                listing = withContext(Dispatchers.IO) {
+                    browser.listFileDirectory(root, relativePath)
+                }
+            } catch (failure: Exception) {
+                listing = null
+                listingError = failure.message ?: "Unable to list this directory."
+            } finally {
+                listingLoading = false
+            }
+        }
+    }
+
+    fun loadDocumentDirectory(
+        tree: GrantedDocumentTree,
+        parentId: String?,
+        ancestors: List<String?>
+    ) {
+        selectedRoot = null
+        selectedTree = tree
+        documentParentId = parentId
+        documentAncestors = ancestors
+        listingLoading = true
+        listingError = null
+        scope.launch {
+            try {
+                listing = withContext(Dispatchers.IO) {
+                    browser.listDocumentTree(tree, parentId)
+                }
+            } catch (failure: Exception) {
+                listing = null
+                listingError = failure.message ?: "Unable to list this folder."
+            } finally {
+                listingLoading = false
+            }
+        }
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                listingLoading = true
+                listingError = null
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                    val tree = withContext(Dispatchers.IO) {
+                        browser.describeDocumentTree(uri)
+                    }
+                    grantedTrees = withContext(Dispatchers.IO) {
+                        browser.getPersistedDocumentTrees()
+                    }
+                    loadDocumentDirectory(tree, null, emptyList())
+                } catch (failure: Exception) {
+                    listingError = failure.message ?: "Could not retain folder access."
+                } finally {
+                    listingLoading = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        grantedTrees = withContext(Dispatchers.IO) {
+            browser.getPersistedDocumentTrees()
+        }
+    }
+
+    fun returnToLocations() {
+        selectedRoot = null
+        selectedTree = null
+        fileRelativePath = ""
+        documentParentId = null
+        documentAncestors = emptyList()
+        listing = null
+        listingError = null
+    }
+
+    fun navigateUp() {
+        val root = selectedRoot
+        if (root != null) {
+            val parentPath = fileRelativePath.substringBeforeLast('/', "")
+            loadFileDirectory(root, parentPath)
+            return
+        }
+
+        val tree = selectedTree ?: return
+        if (documentAncestors.isNotEmpty()) {
+            loadDocumentDirectory(
+                tree,
+                documentAncestors.last(),
+                documentAncestors.dropLast(1)
+            )
+        } else {
+            returnToLocations()
+        }
+    }
+
+    fun openEntry(entry: StorageEntry) {
+        if (!entry.isDirectory) return
+        when (entry.source) {
+            StorageEntrySource.APP_FILE -> {
+                val root = selectedRoot ?: return
+                val path = entry.relativePath ?: return
+                loadFileDirectory(root, path)
+            }
+            StorageEntrySource.DOCUMENT_TREE -> {
+                val tree = selectedTree ?: return
+                val id = entry.documentId ?: return
+                loadDocumentDirectory(
+                    tree,
+                    id,
+                    documentAncestors + documentParentId
+                )
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Spacer(Modifier.height(4.dp))
+        Text("Storage explorer", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Read-only scan. Android private app data and restricted system folders are not exposed.",
+            "Read-only browsing. Android still blocks other apps' private data and restricted system folders.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onRefresh, enabled = !scanning) {
-                Text(if (scanning) "Scanning…" else "Refresh")
+                Text(if (scanning) "Scanning…" else "Refresh inventory")
             }
-            Button(onClick = onRequestPermissions) { Text("Request media access") }
+            Button(onClick = { folderPicker.launch(null) }) {
+                Text("Grant folder access")
+            }
         }
-        error?.let { Text("Scan error: $it", color = MaterialTheme.colorScheme.error) }
-        snapshot?.let { data ->
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("Shared media visible through MediaStore", fontWeight = FontWeight.SemiBold)
-                    Text("Images: ${data.images?.toString() ?: "Permission required"}")
-                    Text("Videos: ${data.videos?.toString() ?: "Permission required"}")
-                    Text("Audio: ${data.audio?.toString() ?: "Permission required"}")
-                }
-            }
+
+        if (selectedRoot == null && selectedTree == null) {
             Text("App-accessible directories", style = MaterialTheme.typography.titleMedium)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(data.roots, key = { it.id }) { root ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(
-                            Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+            if (snapshot == null) {
+                Text(if (scanning) "Scanning storage…" else "Inventory is not available yet.")
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    items(snapshot.roots, key = { it.id }) { root ->
+                        Card(
+                            Modifier.fillMaxWidth().clickable(
+                                enabled = root.detail.startsWith("Accessible")
+                            ) { loadFileDirectory(root, "") }
                         ) {
-                            Text(root.label, fontWeight = FontWeight.SemiBold)
+                            Column(
+                                Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(root.label, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    root.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(root.location, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    if (grantedTrees.isNotEmpty()) {
+                        item {
                             Text(
-                                root.detail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                "Folders granted through Android picker",
+                                style = MaterialTheme.typography.titleMedium
                             )
-                            Text(root.location, style = MaterialTheme.typography.labelSmall)
+                        }
+                        items(grantedTrees, key = { it.uri.toString() }) { tree ->
+                            Card(
+                                Modifier.fillMaxWidth().clickable {
+                                    loadDocumentDirectory(tree, null, emptyList())
+                                }
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(tree.label, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "User-granted folder · read-only",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-            if (data.missingPermissions.isNotEmpty()) {
+            snapshot?.let { data ->
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    )
+                ) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("Shared media via MediaStore", fontWeight = FontWeight.SemiBold)
+                        Text("Photos/videos: ${data.visualMediaAccess}")
+                        Text("Images: ${data.images?.toString() ?: "Permission required"}")
+                        Text("Videos: ${data.videos?.toString() ?: "Permission required"}")
+                        Text("Audio: ${data.audio?.toString() ?: "Permission required"}")
+                        if (data.missingPermissions.isNotEmpty()) {
+                            Text(
+                                "Access not granted: ${data.missingPermissions.joinToString()}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = ::returnToLocations) { Text("All locations") }
+                Button(onClick = ::navigateUp, enabled = listing?.canGoUp == true) {
+                    Text("Up")
+                }
+                Button(
+                    onClick = {
+                        selectedRoot?.let { loadFileDirectory(it, fileRelativePath) }
+                        selectedTree?.let {
+                            loadDocumentDirectory(it, documentParentId, documentAncestors)
+                        }
+                    },
+                    enabled = !listingLoading
+                ) { Text("Reload") }
+            }
+            Text(
+                listing?.pathLabel ?: "Opening folder…",
+                style = MaterialTheme.typography.titleMedium
+            )
+            if (listingLoading) Text("Loading folder contents…")
+            listingError?.let {
+                Text("Folder error: $it", color = MaterialTheme.colorScheme.error)
+            }
+            listing?.let { current ->
                 Text(
-                    "Media permissions not granted: ${data.missingPermissions.joinToString()}",
+                    "${current.totalCount} items" +
+                        if (current.truncated) " · showing first 500" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (current.entries.isEmpty()) {
+                    Text("This folder is empty or contains no items readable by Phone.")
+                } else {
+                    LazyColumn(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(current.entries, key = { it.id }) { entry ->
+                            Card(
+                                Modifier.fillMaxWidth().then(
+                                    if (entry.isDirectory) Modifier.clickable {
+                                        openEntry(entry)
+                                    } else Modifier
+                                )
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            (if (entry.isDirectory) "📁 " else "📄 ") + entry.name,
+                                            fontWeight = if (entry.isDirectory) {
+                                                FontWeight.SemiBold
+                                            } else FontWeight.Normal
+                                        )
+                                        Text(
+                                            if (entry.isDirectory) "Folder" else entry.mimeType ?: "File",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (!entry.isDirectory && entry.sizeBytes != null) {
+                                        Text(
+                                            formatBytes(entry.sizeBytes),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        } ?: Text("Storage inventory has not completed.")
+        }
+        error?.let { Text("Inventory error: $it", color = MaterialTheme.colorScheme.error) }
     }
+}
+
+private fun formatBytes(value: Long): String {
+    if (value < 1024L) return "$value B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var amount = value.toDouble()
+    var unit = "B"
+    for (candidate in units) {
+        amount /= 1024.0
+        unit = candidate
+        if (amount < 1024.0 || candidate == "TB") break
+    }
+    return String.format(java.util.Locale.ROOT, "%.1f %s", amount, unit)
 }
 
 @Composable
