@@ -1,0 +1,1 @@
+{"name":"phone-vercel-bridge","version":"0.1.0","private":true,"engines":{"node":">=20"},"scripts":{"test":"node --test"},"dependencies":{"postgres":"3.4.7"}}

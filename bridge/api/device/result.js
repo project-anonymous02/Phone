@@ -1,0 +1,22 @@
+const {getDb}=require("../../lib/db");
+const {sha256,constantTimeEqual,bearer,validDeviceId}=require("../../lib/security");
+function send(res,status,body){res.statusCode=status;res.setHeader("content-type","application/json");res.setHeader("cache-control","no-store");res.end(JSON.stringify(body));}
+module.exports=async function(req,res){
+  if(req.method!=="POST"){res.setHeader("allow","POST");return send(res,405,{error:"Method not allowed"});}
+  let b;try{b=typeof req.body==="string"?JSON.parse(req.body):req.body||{};}catch{return send(res,400,{error:"Invalid JSON"});}
+  if(Buffer.byteLength(JSON.stringify(b))>262144)return send(res,413,{error:"Result too large"});
+  const id=req.headers["x-phone-device-id"],token=bearer(req),states=new Set(["completed","denied","failed"]);
+  if(!validDeviceId(id)||!token||!/^[0-9a-f-]{36}$/i.test(String(b.requestId||""))||!states.has(b.state))return send(res,400,{error:"Invalid result payload"});
+  try{
+    const sql=getDb(),d=await sql`SELECT token_hash FROM phone_bridge.devices WHERE device_id=${id} AND enabled=true LIMIT 1`;
+    if(!d.length||!constantTimeEqual(d[0].token_hash,sha256(token)))return send(res,401,{error:"Unauthorized"});
+    const result=b.result===undefined?null:b.result;
+    const rows=await sql`UPDATE phone_bridge.requests SET state=${b.state},result=${sql.json(result)},
+      error_message=${b.state==="failed"?String(b.error||"Operation failed").slice(0,500):null},completed_at=now()
+      WHERE id=${b.requestId}::uuid AND device_id=${id} AND state='delivered' AND expires_at>now() RETURNING id`;
+    if(!rows.length)return send(res,409,{error:"Request is not active for this device"});
+    await sql`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome,metadata)
+      VALUES(${id},'phone','complete',${b.requestId},${b.state},${sql.json({resultBytes:Buffer.byteLength(JSON.stringify(result))})})`;
+    return send(res,200,{accepted:true});
+  }catch{return send(res,503,{error:"Result service unavailable"});}
+};
