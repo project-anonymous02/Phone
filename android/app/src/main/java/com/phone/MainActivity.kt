@@ -92,7 +92,7 @@ private fun PhoneApp() {
     val scope = rememberCoroutineScope()
     var destination by rememberSaveable { mutableStateOf(Destination.Home) }
     var connectionSection by rememberSaveable { mutableStateOf(ConnectionSection.Status) }
-    var fullAccess by rememberSaveable { mutableStateOf(false) }
+    var fullAccess by rememberSaveable { mutableStateOf(SecurityPreferences.isFullAccessEnabled(context)) }
     var snapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
@@ -176,8 +176,9 @@ private fun PhoneApp() {
                 Destination.Connection -> ConnectionScreen(connectionSection) {
                     connectionSection = it
                 }
-                Destination.Security -> SecurityScreen(fullAccess) {
-                    fullAccess = it
+                Destination.Security -> SecurityScreen(fullAccess) { enabled ->
+                    SecurityPreferences.setFullAccessEnabled(context, enabled)
+                    fullAccess = enabled
                 }
                 Destination.Settings -> PlaceholderScreen(
                     "Settings", "Application preferences will be added in a later phase."
@@ -195,7 +196,7 @@ private fun HomeScreen(snapshot: StorageSnapshot?) {
         InfoCard("Connection", "Not paired", "Pairing is not implemented yet.")
         InfoCard(
             "Storage access",
-            if (snapshot == null) "Scanning…" else "Inventory ready",
+            if (snapshot == null) "Scanningâ¦" else "Inventory ready",
             snapshot?.let {
                 "${it.roots.count { root -> root.detail.startsWith("Accessible") }} app-accessible locations found."
             } ?: "Checking app-accessible locations."
@@ -407,7 +408,7 @@ private fun ExplorerScreen(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onRefresh, enabled = !scanning) {
-                Text(if (scanning) "Scanning…" else "Refresh inventory")
+                Text(if (scanning) "Scanningâ¦" else "Refresh inventory")
             }
             Button(onClick = { folderPicker.launch(null) }) {
                 Text("Grant folder access")
@@ -417,7 +418,7 @@ private fun ExplorerScreen(
         if (selectedRoot == null && selectedTree == null) {
             Text("App-accessible directories", style = MaterialTheme.typography.titleMedium)
             if (snapshot == null) {
-                Text(if (scanning) "Scanning storage…" else "Inventory is not available yet.")
+                Text(if (scanning) "Scanning storageâ¦" else "Inventory is not available yet.")
             } else {
                 LazyColumn(
                     Modifier.weight(1f),
@@ -459,7 +460,7 @@ private fun ExplorerScreen(
                                 Column(Modifier.padding(12.dp)) {
                                     Text(tree.label, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        "User-granted folder · read-only",
+                                        "User-granted folder Â· read-only",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -490,17 +491,17 @@ private fun ExplorerScreen(
                 ) { Text("Reload") }
             }
             Text(
-                listing?.pathLabel ?: "Opening folder…",
+                listing?.pathLabel ?: "Opening folderâ¦",
                 style = MaterialTheme.typography.titleMedium
             )
-            if (listingLoading) Text("Loading folder contents…")
+            if (listingLoading) Text("Loading folder contentsâ¦")
             listingError?.let {
                 Text("Folder error: $it", color = MaterialTheme.colorScheme.error)
             }
             listing?.let { current ->
                 Text(
                     "${current.totalCount} items" +
-                        if (current.truncated) " · showing first 500" else "",
+                        if (current.truncated) " Â· showing first 500" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -524,7 +525,7 @@ private fun ExplorerScreen(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            (if (entry.isDirectory) "📁 " else "📄 ") + entry.name,
+                                            (if (entry.isDirectory) "ð " else "ð ") + entry.name,
                                             fontWeight = if (entry.isDirectory) {
                                                 FontWeight.SemiBold
                                             } else FontWeight.Normal
@@ -600,8 +601,8 @@ private fun SecurityScreen(fullAccess: Boolean, onFullAccessChange: (Boolean) ->
                 Column(Modifier.weight(1f)) {
                     Text("Izin Penuh", fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (fullAccess) "Enabled — approval policy preview only."
-                        else "Disabled — approval mode is the default.",
+                        if (fullAccess) "Enabled â approval policy preview only."
+                        else "Disabled â approval mode is the default.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

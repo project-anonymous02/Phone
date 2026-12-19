@@ -42,6 +42,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
 
     LaunchedEffect(Unit) {
         paired = withContext(Dispatchers.IO) { DeviceCredentialStore.read(context) != null }
+        if (paired) DeviceQueueScheduler.schedule(context)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -93,6 +94,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                             TextButton(onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { DeviceCredentialStore.clear(context) }
+                                    DeviceQueueScheduler.cancel(context)
                                     paired = false
                                     message = "Device credentials cleared from this phone."
                                 }
@@ -106,6 +108,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (paired) ApprovalInboxPanel()
             }
             ConnectionSection.McpUrl -> {
                 Text("MCP endpoint", style = MaterialTheme.typography.headlineSmall)
