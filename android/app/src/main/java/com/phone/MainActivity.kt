@@ -57,6 +57,8 @@ import com.phone.storage.GrantedDocumentTree
 import com.phone.storage.StorageBrowser
 import com.phone.storage.StorageEntry
 import com.phone.storage.StorageEntrySource
+import com.phone.storage.StorageFileReader
+import com.phone.storage.StorageReadResult
 import com.phone.storage.StorageInventory
 import com.phone.storage.StorageRoot
 import com.phone.storage.StorageSnapshot
@@ -213,6 +215,11 @@ private fun ExplorerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val browser = remember(context) { StorageBrowser(context) }
+    val fileReader = remember(context) { StorageFileReader(context) }
+    var previewName by remember { mutableStateOf("") }
+    var previewResult by remember { mutableStateOf<StorageReadResult?>(null) }
+    var previewLoading by remember { mutableStateOf(false) }
+    var previewError by remember { mutableStateOf<String?>(null) }
 
     var selectedRoot by remember { mutableStateOf<StorageRoot?>(null) }
     var selectedTree by remember { mutableStateOf<GrantedDocumentTree?>(null) }
@@ -353,6 +360,40 @@ private fun ExplorerScreen(
         }
     }
 
+    fun openFile(entry: StorageEntry) {
+        if (entry.isDirectory) return
+        previewName = entry.name
+        previewResult = null
+        previewError = null
+        previewLoading = true
+        scope.launch {
+            try {
+                previewResult = withContext(Dispatchers.IO) {
+                    when (entry.source) {
+                        StorageEntrySource.APP_FILE -> {
+                            val root = selectedRoot
+                                ?: throw SecurityException("Storage root is no longer selected.")
+                            val path = entry.relativePath
+                                ?: throw SecurityException("File path is unavailable.")
+                            fileReader.readAppFile(root, path)
+                        }
+                        StorageEntrySource.DOCUMENT_TREE -> {
+                            val tree = selectedTree
+                                ?: throw SecurityException("Granted folder is no longer selected.")
+                            val id = entry.documentId
+                                ?: throw SecurityException("Document identifier is unavailable.")
+                            fileReader.readDocument(tree.uri, id)
+                        }
+                    }
+                }
+            } catch (failure: Exception) {
+                previewError = failure.message ?: "Unable to read this file."
+            } finally {
+                previewLoading = false
+            }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -472,11 +513,9 @@ private fun ExplorerScreen(
                     ) {
                         items(current.entries, key = { it.id }) { entry ->
                             Card(
-                                Modifier.fillMaxWidth().then(
-                                    if (entry.isDirectory) Modifier.clickable {
-                                        openEntry(entry)
-                                    } else Modifier
-                                )
+                                Modifier.fillMaxWidth().clickable {
+                                    if (entry.isDirectory) openEntry(entry) else openFile(entry)
+                                }
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth().padding(12.dp),
@@ -510,6 +549,19 @@ private fun ExplorerScreen(
             }
         }
         error?.let { Text("Inventory error: $it", color = MaterialTheme.colorScheme.error) }
+        if (previewLoading || previewResult != null || previewError != null) {
+            FilePreviewDialog(
+                fileName = previewName,
+                result = previewResult,
+                loading = previewLoading,
+                error = previewError,
+                onDismiss = {
+                    previewResult = null
+                    previewError = null
+                    previewLoading = false
+                }
+            )
+        }
     }
 }
 
