@@ -166,7 +166,7 @@ internal object ApprovalStore {
 }
 
 internal object DeviceQueuePolicy {
-    fun nextPollDelaySeconds(hasQueuedJob: Boolean): Long = if (hasQueuedJob) 1L else 15L
+    fun nextPollDelaySeconds(hasQueuedJob: Boolean): Long = 1L
 }
 
 internal object DeviceQueueScheduler {
@@ -175,7 +175,7 @@ internal object DeviceQueueScheduler {
         if (SecurityPreferences.isFullAccessSyncPending(context)) {
             syncFullAccess(context, SecurityPreferences.isFullAccessEnabled(context))
         }
-        enqueuePoll(context, 10, ExistingWorkPolicy.KEEP)
+        enqueuePoll(context, 1, ExistingWorkPolicy.KEEP)
     }
 
     fun syncFullAccess(context: Context, enabled: Boolean) {

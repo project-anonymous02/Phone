@@ -5,12 +5,12 @@ import org.junit.Test
 
 class DeviceQueuePolicyTest {
     @Test
-    fun activeQueueUsesFastPoll() {
+    fun activeQueuePollsAfterOneSecond() {
         assertEquals(1L, DeviceQueuePolicy.nextPollDelaySeconds(hasQueuedJob = true))
     }
 
     @Test
-    fun idleQueueUsesConservativePoll() {
-        assertEquals(15L, DeviceQueuePolicy.nextPollDelaySeconds(hasQueuedJob = false))
+    fun idleQueueAlsoPollsAfterOneSecond() {
+        assertEquals(1L, DeviceQueuePolicy.nextPollDelaySeconds(hasQueuedJob = false))
     }
 }
