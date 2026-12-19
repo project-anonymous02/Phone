@@ -22,14 +22,16 @@ internal object DeviceSecurityPolicy {
     fun requiresApproval(fullAccessEnabled: Boolean, authenticatedProvider: Boolean): Boolean =
         !fullAccessEnabled || !authenticatedProvider
 
-    // The database is the source of truth when the bridge includes its approval decision.
-    // The local rule is retained only for compatibility with older bridge deployments.
+    // Full Access is an explicit device-owner override. A stale server flag or
+    // provider-auth fallback must never re-enable the approval gate in this mode.
     fun requiresApproval(
         serverRequiresApproval: Boolean?,
         fullAccessEnabled: Boolean,
         authenticatedProvider: Boolean
-    ): Boolean = serverRequiresApproval
-        ?: requiresApproval(fullAccessEnabled, authenticatedProvider)
+    ): Boolean {
+        if (fullAccessEnabled) return false
+        return serverRequiresApproval ?: requiresApproval(false, authenticatedProvider)
+    }
 
     fun supportsOperation(name: String): Boolean =
         name in supportedOperations
