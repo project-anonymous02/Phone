@@ -5,8 +5,10 @@ import android.net.Uri
 import android.os.Build
 import android.util.Base64
 import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -27,6 +29,7 @@ private const val DEVICE_API_BASE = "https://phone-bridge-anonymousssssss.vercel
 private const val POLL_WORK_NAME = "phone-device-poll"
 private const val ACTION_ID_KEY = "request_id"
 private const val ACTION_APPROVED_KEY = "approved"
+private const val ACTION_WORK_TAG = "phone-device-action"
 
 internal object SecurityPreferences {
     private const val PREFS = "phone_security_preferences"
@@ -83,7 +86,7 @@ internal object ApprovalStore {
         val items = readArray(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, null))
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
-            .filterNot { it.optBoolean("localApproved", false) }
+            .filterNot { it.optBoolean("localApproved", false) || it.optBoolean("localDenied", false) }
             .map { JSONObject(it.toString()) }
     }
 
@@ -104,7 +107,7 @@ internal object ApprovalStore {
         for (index in 0 until items.length()) {
             val item = items.optJSONObject(index) ?: continue
             if (item.optString("id") == requestId) {
-                item.put("localApproved", true)
+                item.put("localApproved", approved)
                 item.put("localDenied", !approved)
                 check(prefs.edit().putString(KEY, items.toString()).commit()) {
                     "Unable to save the approval decision."
@@ -126,6 +129,12 @@ internal object ApprovalStore {
         prefs.edit().putString(KEY, kept.toString()).commit()
     }
 
+    @Synchronized
+    fun clear(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY).commit()
+    }
+
     private fun readArray(raw: String?): JSONArray = runCatching {
         if (raw.isNullOrBlank()) JSONArray() else JSONArray(raw)
     }.getOrDefault(JSONArray())
@@ -134,22 +143,27 @@ internal object ApprovalStore {
 internal object DeviceQueueScheduler {
     fun schedule(context: Context) {
         if (DeviceCredentialStore.read(context) == null) return
-        enqueuePoll(context, 10)
+        enqueuePoll(context, 10, ExistingWorkPolicy.KEEP)
     }
 
     fun scheduleNext(context: Context) {
         if (DeviceCredentialStore.read(context) == null) return
-        enqueuePoll(context, 15)
+        enqueuePoll(context, 15, ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 
     fun cancel(context: Context) {
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(POLL_WORK_NAME)
+        val manager = WorkManager.getInstance(context.applicationContext)
+        manager.cancelUniqueWork(POLL_WORK_NAME)
+        manager.cancelAllWorkByTag(ACTION_WORK_TAG)
+        ApprovalStore.clear(context)
     }
 
     fun enqueueAction(context: Context, requestId: String, approved: Boolean) {
         val request = OneTimeWorkRequestBuilder<DeviceActionWorker>()
             .setInputData(workDataOf(ACTION_ID_KEY to requestId, ACTION_APPROVED_KEY to approved))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .addTag(ACTION_WORK_TAG)
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             "phone-device-action-$requestId",
@@ -164,15 +178,14 @@ internal object DeviceQueueScheduler {
         }
     }
 
-    private fun enqueuePoll(context: Context, delaySeconds: Long) {
+    private fun enqueuePoll(context: Context, delaySeconds: Long, policy: ExistingWorkPolicy) {
         val request = OneTimeWorkRequestBuilder<DevicePollWorker>()
             .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            POLL_WORK_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            request
+            POLL_WORK_NAME, policy, request
         )
     }
 }
@@ -195,9 +208,7 @@ private object DeviceApi {
             setRequestProperty("Cache-Control", "no-store")
         }
         try {
-            connection.outputStream.use {
-                it.write(body.toString().toByteArray(Charsets.UTF_8))
-            }
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
