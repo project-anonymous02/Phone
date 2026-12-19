@@ -52,3 +52,10 @@ The paired phone calls an authenticated device log endpoint and displays the lat
 - FCM push wake-up or a foreground service for real-time delivery.
 - Idempotency keys for all side-effecting actions and the complete adversarial security test matrix.
 - Physical-device acceptance testing for pairing, background delivery, approval/deny, reads, logs, unpair, network loss, and process-death recovery.
+
+
+## Background operation and notification
+
+- After a device is paired, the app continues processing MCP requests through persistent WorkManager work when the activity is no longer visible (including ordinary Home navigation and task dismissal). The polling chain is scheduled again after each poll/action and is constrained to a connected network.
+- When the activity leaves the foreground, Phone posts a tappable status notification with the message: **“Aplikasi berjalan di background, untuk selengkapnya. Ketuk notifikasi ini”**. Opening Phone removes that notification. Android 13+ requires notification permission; if permission is denied, Android will not display it.
+- This is background work, not an always-on foreground service. Android may defer WorkManager execution under battery, network, or manufacturer background restrictions. Force-stop, force-close from system settings, uninstall, revoked network access, or revoked storage permissions stop or block processing. The app does not claim guaranteed real-time execution.

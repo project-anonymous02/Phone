@@ -71,7 +71,24 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
         setContent { MaterialTheme { PhoneApp() } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        BackgroundStatusNotification.hide(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && DeviceCredentialStore.read(this) != null) {
+            BackgroundStatusNotification.show(this)
+        }
     }
 }
 
