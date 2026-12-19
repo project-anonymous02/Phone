@@ -1,0 +1,49 @@
+CREATE SCHEMA IF NOT EXISTS phone_bridge;
+REVOKE ALL ON SCHEMA phone_bridge FROM PUBLIC, anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS phone_bridge.devices (
+  device_id text PRIMARY KEY CHECK (device_id ~ '^[A-Za-z0-9._-]{1,64}$'),
+  token_hash text NOT NULL,
+  enabled boolean NOT NULL DEFAULT true,
+  paired_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS phone_bridge.pairing_codes (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  code_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS phone_pairing_expiry_idx
+  ON phone_bridge.pairing_codes(expires_at) WHERE consumed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS phone_bridge.requests (
+  id uuid PRIMARY KEY,
+  device_id text NOT NULL REFERENCES phone_bridge.devices(device_id),
+  tool_name text NOT NULL,
+  arguments jsonb NOT NULL DEFAULT '{}'::jsonb,
+  state text NOT NULL CHECK (state IN ('queued','delivered','completed','denied','failed','expired')),
+  approval_required boolean NOT NULL DEFAULT true,
+  result jsonb,
+  error_message text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  completed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS phone_requests_queue_idx
+  ON phone_bridge.requests(device_id,state,created_at);
+
+CREATE TABLE IF NOT EXISTS phone_bridge.audit_log (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  device_id text NOT NULL,
+  actor text NOT NULL CHECK (actor IN ('mcp','phone','system')),
+  action text NOT NULL,
+  request_id uuid,
+  outcome text NOT NULL,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS phone_audit_created_idx
+  ON phone_bridge.audit_log(created_at DESC);
