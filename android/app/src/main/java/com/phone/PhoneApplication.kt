@@ -7,7 +7,7 @@ class PhoneApplication : Application() {
         super.onCreate()
         if (DeviceCredentialStore.read(this) != null) {
             DeviceQueueScheduler.schedule(this)
-            DeviceQueueScheduler.resumeApprovedActions(this)
+            DeviceQueueScheduler.resumeDecidedActions(this)
         }
     }
 }

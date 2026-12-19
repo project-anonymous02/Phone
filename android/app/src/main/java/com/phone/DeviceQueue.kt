@@ -91,13 +91,13 @@ internal object ApprovalStore {
     }
 
     @Synchronized
-    fun approvedActionsToResume(context: Context): List<String> {
+    fun decidedActionsToResume(context: Context): List<Pair<String, Boolean>> {
         val items = readArray(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, null))
         return (0 until items.length()).mapNotNull { items.optJSONObject(it) }
-            .filter { it.optBoolean("localApproved", false) && !it.optBoolean("localDenied", false) }
-            .map { it.optString("id") }
-            .filter { it.isNotBlank() }
+            .filter { it.optBoolean("localApproved", false) || it.optBoolean("localDenied", false) }
+            .map { it.optString("id") to it.optBoolean("localApproved", false) }
+            .filter { it.first.isNotBlank() }
     }
 
     @Synchronized
@@ -172,9 +172,9 @@ internal object DeviceQueueScheduler {
         )
     }
 
-    fun resumeApprovedActions(context: Context) {
-        ApprovalStore.approvedActionsToResume(context).forEach {
-            enqueueAction(context, it, approved = true)
+    fun resumeDecidedActions(context: Context) {
+        ApprovalStore.decidedActionsToResume(context).forEach { (id, approved) ->
+            enqueueAction(context, id, approved)
         }
     }
 
@@ -226,6 +226,7 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
     CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val credentials = DeviceCredentialStore.read(applicationContext) ?: return Result.success()
+        DeviceQueueScheduler.resumeDecidedActions(applicationContext)
         return try {
             val response = DeviceApi.post("/poll", credentials, JSONObject())
             val job = response.optJSONObject("job")
