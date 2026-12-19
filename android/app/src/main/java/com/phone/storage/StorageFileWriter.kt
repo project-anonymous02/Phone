@@ -5,6 +5,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 
 /** Bounded, app-root-only file mutations. No delete operation is exposed. */
 class StorageFileWriter {
@@ -23,7 +24,7 @@ class StorageFileWriter {
         require(target.isFile && target.canRead()) { "Append target must be an existing readable file." }
         require(target.length() + bytes.size <= MAX_FILE_BYTES) { "Result exceeds 1 MiB." }
         return atomicReplace(target, true) { out ->
-            FileInputStream(target).use { input -> input.copyTo(out, 16 * 1024) }
+            FileInputStream(target).use { input -> copyBounded(input, out, MAX_FILE_BYTES - bytes.size.toLong()) }
             out.write(bytes)
         }
     }
@@ -44,7 +45,7 @@ class StorageFileWriter {
         require(source.length() <= MAX_FILE_BYTES) { "Copy source exceeds 1 MiB." }
         require(target.parentFile?.isDirectory == true) { "Target parent directory must already exist." }
         if (target.exists() && !overwrite) throw IOException("Target already exists; set overwrite=true explicitly.")
-        return atomicReplace(target, overwrite) { out -> FileInputStream(source).use { it.copyTo(out, 16 * 1024) } }
+        return atomicReplace(target, overwrite) { out -> FileInputStream(source).use { copyBounded(it, out, MAX_FILE_BYTES) } }
     }
 
     fun rename(root: StorageRoot, sourcePath: String, targetPath: String): File {
@@ -76,6 +77,18 @@ class StorageFileWriter {
             }
             return target
         } finally { temp.takeIf { it.exists() }?.delete() }
+    }
+
+    private fun copyBounded(input: InputStream, output: FileOutputStream, maxBytes: Long) {
+        val buffer = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count.toLong()
+            if (total > maxBytes) throw IOException("Source changed or exceeds the 1 MiB operation limit.")
+            output.write(buffer, 0, count)
+        }
     }
 
     private fun resolve(root: StorageRoot, path: String): File {

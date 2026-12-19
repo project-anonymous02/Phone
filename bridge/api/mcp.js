@@ -19,6 +19,9 @@ const publicTools = [
   { name:"phone_recent_files", description:"List recent indexed media/file metadata visible through MediaStore. Results are permission- and index-limited.", inputSchema:{type:"object",properties:{limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false} },
   { name:"phone_screen_info", description:"Return display dimensions and density metadata.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_system_info", description:"Return uptime, approximate memory availability, locale, and time zone.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_file_exists", description:"Check whether a path exists inside an approved filesystem root.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
+  { name:"phone_file_hash", description:"Compute a SHA-256 hash for a readable file up to 1 MiB in an approved filesystem root.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
+  { name:"phone_compare_files", description:"Compare two readable files up to 1 MiB each within the same approved filesystem root.", inputSchema:{type:"object",properties:{rootId:{type:"string"},pathA:{type:"string",minLength:1,maxLength:2048},pathB:{type:"string",minLength:1,maxLength:2048}},required:["rootId","pathA","pathB"],additionalProperties:false} },
   { name:"phone_request_status", description:"Check the state/result of a request created with this MCP client credential.", inputSchema:{type:"object",properties:{requestId:{type:"string",minLength:36,maxLength:36}},required:["requestId"],additionalProperties:false} }
 ];
 const writeTools = [
@@ -26,22 +29,25 @@ const writeTools = [
   { name:"phone_append_file", description:"Append up to 1 MiB to an existing file in an approved app-accessible storage root; resulting file is capped at 1 MiB.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048},contentBase64:{type:"string",maxLength:1400000}},required:["rootId","relativePath","contentBase64"],additionalProperties:false} },
   { name:"phone_create_directory", description:"Create one directory beneath an existing directory in an approved app-accessible storage root.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
   { name:"phone_copy_file", description:"Copy a file up to 1 MiB within the same approved storage root. Existing targets require overwrite=true.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},sourcePath:{type:"string",minLength:1,maxLength:2048},targetPath:{type:"string",minLength:1,maxLength:2048},overwrite:{type:"boolean"}},required:["rootId","sourcePath","targetPath"],additionalProperties:false} },
-  { name:"phone_rename_file", description:"Rename or move an item within the same approved storage root. Existing targets are never overwritten.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},sourcePath:{type:"string",minLength:1,maxLength:2048},targetPath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","sourcePath","targetPath"],additionalProperties:false} }
+  { name:"phone_rename_file", description:"Rename or move an item within the same approved storage root. Existing targets are never overwritten.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},sourcePath:{type:"string",minLength:1,maxLength:2048},targetPath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","sourcePath","targetPath"],additionalProperties:false} },
+  { name:"phone_edit_file", description:"Replace the complete contents of an existing file up to 1 MiB in an approved filesystem root.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048},contentBase64:{type:"string",maxLength:1400000}},required:["rootId","relativePath","contentBase64"],additionalProperties:false} },
+  { name:"phone_replace_text", description:"Replace every exact text match in a UTF-8 file up to 1 MiB; empty search strings are rejected.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048},find:{type:"string",minLength:1,maxLength:65536},replacement:{type:"string",maxLength:65536}},required:["rootId","relativePath","find","replacement"],additionalProperties:false} },
+  { name:"phone_insert_text", description:"Insert UTF-8 text at a Unicode code-point offset in an existing file up to 1 MiB.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048},offset:{type:"integer",minimum:0,maximum:1048576},text:{type:"string",maxLength:65536}},required:["rootId","relativePath","offset","text"],additionalProperties:false} },
 ];
 const adminTools = [
   { name:"phone_create_mcp_client", description:"Create a named provider credential. The token is returned once; save it in that provider's MCP configuration. Admin credential required.", inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:48}},required:["name"],additionalProperties:false} },
   { name:"phone_list_mcp_clients", description:"List provider credentials without exposing token values. Admin credential required.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_revoke_mcp_client", description:"Revoke a provider credential by clientId. Admin credential required.", inputSchema:{type:"object",properties:{clientId:{type:"string",minLength:36,maxLength:36}},required:["clientId"],additionalProperties:false} }
 ];
-const mutatingOperations = new Set(["phone_write_file","phone_append_file","phone_create_directory","phone_copy_file","phone_rename_file"]);
-const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read","phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info","phone_media_list","phone_recent_files","phone_screen_info","phone_system_info",...mutatingOperations]);
+const mutatingOperations = new Set(["phone_write_file","phone_append_file","phone_create_directory","phone_copy_file","phone_rename_file","phone_edit_file","phone_replace_text","phone_insert_text"]);
+const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read","phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info","phone_media_list","phone_recent_files","phone_screen_info","phone_system_info","phone_file_exists","phone_file_hash","phone_compare_files",...mutatingOperations]);
 function send(res,status,body) { res.statusCode=status; res.setHeader("content-type","application/json; charset=utf-8"); res.setHeader("cache-control","no-store"); res.end(JSON.stringify(body)); }
 function rpcError(id,code,message) { return {jsonrpc:"2.0",id:id??null,error:{code,message}}; }
 async function authenticateMcp(req) {
   const supplied=bearer(req),master=process.env.MCP_ACCESS_TOKEN;
   // No Authorization header is supported for ChatGPT MCP clients that cannot
-  // configure static bearer credentials. Such callers get read-only tools;
-  // every phone operation still requires explicit approval on the device.
+  // configure static bearer credentials. Such callers get read-only tools and
+  // always require manual device approval, even when Full Access is enabled.
   if(!supplied)return {admin:false,anonymous:true,id:null,name:"Unauthenticated MCP client"};
   if(!master)return null;
   if(constantTimeEqual(master,supplied))return {admin:true,anonymous:false,id:null,name:"MCP admin"};

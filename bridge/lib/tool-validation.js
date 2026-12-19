@@ -61,6 +61,30 @@ function validateToolArguments(name,args){
   if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_copy_file"))throw new Error("overwrite is only supported as a boolean for phone_copy_file.");
   return a;
  }
+ if(name==="phone_file_exists"||name==="phone_file_hash"){
+  keys(a,["rootId","relativePath"]); rootPath(a); return a;
+ }
+ if(name==="phone_compare_files"){
+  keys(a,["rootId","pathA","pathB"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  for(const key of ["pathA","pathB"]){const v=a[key];if(typeof v!=="string"||!v||v.length>2048||v.startsWith("/")||v.includes("\\")||v.split("/").some(x=>x===".."||x==="."||x===""))throw new Error(key+" must be a safe relative path.");}
+  return a;
+ }
+ if(name==="phone_edit_file"){
+  keys(a,["rootId","relativePath","contentBase64"]); rootPath(a);
+  if(typeof a.contentBase64!=="string"||a.contentBase64.length>1400000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.contentBase64))throw new Error("contentBase64 must be valid Base64 up to 1 MiB.");
+  return a;
+ }
+ if(name==="phone_replace_text"){
+  keys(a,["rootId","relativePath","find","replacement"]); rootPath(a);
+  if(typeof a.find!=="string"||!a.find||a.find.length>65536||typeof a.replacement!=="string"||a.replacement.length>65536)throw new Error("find and replacement must be strings up to 65536 characters; find cannot be empty.");
+  return a;
+ }
+ if(name==="phone_insert_text"){
+  keys(a,["rootId","relativePath","offset","text"]); rootPath(a);
+  if(!Number.isSafeInteger(a.offset)||a.offset<0||a.offset>1048576||typeof a.text!=="string"||a.text.length>65536)throw new Error("offset must be a non-negative integer and text must be at most 65536 characters.");
+  return a;
+ }
  const noArgDeviceTools=new Set(["phone_storage_info","phone_battery","phone_network_info","phone_device_info","phone_screen_info","phone_system_info"]);
  if(noArgDeviceTools.has(name)){keys(a,[]);return a;}
  if(name==="phone_app_list"||name==="phone_recent_files"){

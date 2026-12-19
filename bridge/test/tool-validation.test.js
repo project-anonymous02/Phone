@@ -53,3 +53,19 @@ test("validates bounded file append and overwrite controls",()=>{
  assert.throws(()=>validateToolArguments("phone_append_file",{rootId:"shared_storage",relativePath:"../a.txt",contentBase64:"QQ=="}));
  assert.throws(()=>validateToolArguments("phone_append_file",{rootId:"shared_storage",relativePath:"a.txt",contentBase64:"QQ==",overwrite:true}));
 });
+
+
+test("validates bounded file inspection tools",()=>{
+ assert.deepEqual(validateToolArguments("phone_file_exists",{rootId:"shared_storage",relativePath:"Download/a.txt"}),{rootId:"shared_storage",relativePath:"Download/a.txt"});
+ assert.deepEqual(validateToolArguments("phone_file_hash",{rootId:"shared_storage",relativePath:"Download/a.txt"}),{rootId:"shared_storage",relativePath:"Download/a.txt"});
+ assert.deepEqual(validateToolArguments("phone_compare_files",{rootId:"shared_storage",pathA:"Download/a.txt",pathB:"Download/b.txt"}),{rootId:"shared_storage",pathA:"Download/a.txt",pathB:"Download/b.txt"});
+ assert.throws(()=>validateToolArguments("phone_compare_files",{rootId:"shared_storage",pathA:"../a",pathB:"b"}));
+});
+
+test("validates bounded UTF-8 edit tools",()=>{
+ assert.deepEqual(validateToolArguments("phone_edit_file",{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ=="}),{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ=="});
+ assert.deepEqual(validateToolArguments("phone_replace_text",{rootId:"shared_storage",relativePath:"Download/a.txt",find:"old",replacement:"new"}),{rootId:"shared_storage",relativePath:"Download/a.txt",find:"old",replacement:"new"});
+ assert.deepEqual(validateToolArguments("phone_insert_text",{rootId:"shared_storage",relativePath:"Download/a.txt",offset:2,text:"hi"}),{rootId:"shared_storage",relativePath:"Download/a.txt",offset:2,text:"hi"});
+ assert.throws(()=>validateToolArguments("phone_replace_text",{rootId:"shared_storage",relativePath:"a",find:"",replacement:"x"}));
+ assert.throws(()=>validateToolArguments("phone_insert_text",{rootId:"shared_storage",relativePath:"a",offset:-1,text:"x"}));
+});

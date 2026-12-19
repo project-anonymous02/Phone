@@ -48,6 +48,9 @@ module.exports=async function(req,res){
       return claimed[0];
     });
     await sql`UPDATE phone_bridge.devices SET last_seen_at=now() WHERE device_id=${id}`;
-    return send(res,200,{job});
+    if(!job)return send(res,200,{job:null});
+    const {client_id,...safeJob}=job;
+    safeJob.authenticatedProvider=client_id!==null;
+    return send(res,200,{job:safeJob});
   }catch{return send(res,503,{error:"Queue unavailable"});}
 };

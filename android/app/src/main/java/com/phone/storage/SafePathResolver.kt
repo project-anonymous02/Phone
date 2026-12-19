@@ -2,7 +2,7 @@ package com.phone.storage
 
 import java.io.File
 
-/** Canonical path guard for read-only operations inside an approved root. */
+/** Canonical path guard for operations inside an approved root. */
 internal object SafePathResolver {
     fun resolve(root: File, relativePath: String): File {
         val canonicalRoot = root.canonicalFile

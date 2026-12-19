@@ -182,6 +182,7 @@ internal object DeviceQueueScheduler {
     fun approvePendingRequests(context: Context) {
         if (!SecurityPreferences.isFullAccessEnabled(context)) return
         ApprovalStore.pendingForApproval(context).forEach { job ->
+            if (!job.optBoolean("authenticatedProvider", false)) return@forEach
             val requestId = job.optString("id")
             if (requestId.isNotBlank()) {
                 ApprovalStore.markDecision(context, requestId, approved = true)
@@ -246,7 +247,8 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
                 val requestId = job.optString("id")
                 if (requestId.isBlank()) throw IOException("The bridge returned a request without an ID.")
                 val fullAccess = SecurityPreferences.isFullAccessEnabled(applicationContext)
-                val requiresApproval = DeviceSecurityPolicy.requiresApproval(fullAccess)
+                val authenticatedProvider = job.optBoolean("authenticatedProvider", false)
+                val requiresApproval = DeviceSecurityPolicy.requiresApproval(fullAccess, authenticatedProvider)
                 ApprovalStore.save(applicationContext, job, locallyApproved = !requiresApproval)
                 try {
                     val nextState = if (requiresApproval) "awaiting_approval" else "executing"
@@ -327,12 +329,16 @@ class DeviceActionWorker(context: Context, parameters: WorkerParameters) :
 private object DeviceOperationRunner {
     fun execute(context: Context, job: JSONObject): JSONObject {
         val tool = job.optString("tool_name")
-        if (!DeviceSecurityPolicy.supportsReadOnlyOperation(tool)) {
+        if (!DeviceSecurityPolicy.supportsOperation(tool)) {
             throw IllegalArgumentException("This operation is not supported by the installed app.")
         }
         val args = job.optJSONObject("arguments") ?: JSONObject()
         if (tool in setOf("phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list", "phone_device_info", "phone_media_list", "phone_recent_files", "phone_screen_info", "phone_system_info")) {
             return DeviceInfoOperations.execute(context, tool, args)
+        }
+        if (tool in setOf("phone_file_exists", "phone_file_hash", "phone_compare_files", "phone_edit_file", "phone_replace_text", "phone_insert_text")) {
+            val root = resolveRoot(context, args.getString("rootId"))
+            return com.phone.storage.StorageFileOperations.execute(root, tool, args)
         }
         if (tool in setOf("phone_write_file", "phone_append_file", "phone_create_directory", "phone_copy_file", "phone_rename_file")) {
             val root = resolveRoot(context, args.getString("rootId"))

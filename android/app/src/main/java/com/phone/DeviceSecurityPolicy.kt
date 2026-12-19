@@ -1,7 +1,7 @@
 package com.phone
 
 internal object DeviceSecurityPolicy {
-    private val supportedReadOnlyOperations = setOf(
+    private val supportedOperations = setOf(
         "phone_status",
         "phone_list",
         "phone_search",
@@ -10,11 +10,14 @@ internal object DeviceSecurityPolicy {
         "phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list",
         "phone_device_info", "phone_media_list", "phone_recent_files",
         "phone_screen_info", "phone_system_info",
-        "phone_write_file", "phone_append_file", "phone_create_directory", "phone_copy_file", "phone_rename_file"
+        "phone_write_file", "phone_append_file", "phone_create_directory", "phone_copy_file", "phone_rename_file",
+        "phone_file_exists", "phone_file_hash", "phone_compare_files",
+        "phone_edit_file", "phone_replace_text", "phone_insert_text"
     )
 
-    fun requiresApproval(fullAccessEnabled: Boolean): Boolean = !fullAccessEnabled
+    fun requiresApproval(fullAccessEnabled: Boolean, authenticatedProvider: Boolean): Boolean =
+        !fullAccessEnabled || !authenticatedProvider
 
-    fun supportsReadOnlyOperation(name: String): Boolean =
-        name in supportedReadOnlyOperations
+    fun supportsOperation(name: String): Boolean =
+        name in supportedOperations
 }

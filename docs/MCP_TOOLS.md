@@ -8,7 +8,8 @@
 - `phone_stat` — read metadata for an authorized item.
 - `phone_read` — read up to 1 MiB and return Base64-encoded bytes.
 - `phone_storage_info`, `phone_battery`, `phone_network_info`, `phone_app_list`, `phone_device_info`, `phone_media_list`, `phone_recent_files`, `phone_screen_info`, `phone_system_info` — bounded device and system metadata.
-- `phone_write_file`, `phone_append_file`, `phone_create_directory`, `phone_copy_file`, `phone_rename_file` — bounded file mutations within an approved app-accessible root. Mutations are exposed only to authenticated MCP clients; writes are limited to 1 MiB and never provide delete, shell, root, or cross-app private-storage access.
+- `phone_file_exists`, `phone_file_hash`, `phone_compare_files` — bounded existence, SHA-256, and byte-comparison checks.
+- `phone_write_file`, `phone_append_file`, `phone_create_directory`, `phone_copy_file`, `phone_rename_file`, `phone_edit_file`, `phone_replace_text`, `phone_insert_text` — bounded file mutations within an approved app-accessible root. Mutations are exposed only to authenticated MCP clients; writes are limited to 1 MiB and never provide delete, shell, root, or cross-app private-storage access.
 - `phone_request_status` — check a request created by the same provider credential (admin credentials can inspect all requests).
 
 ## Admin-only credential tools
@@ -24,11 +25,11 @@ Each provider must use its own token. Provider identity is derived from the toke
 
 ## Request lifecycle
 
-1. An MCP client submits an operation; the gateway validates the exact root/SAF selector, path shape, and size limits. File mutations require a provider or admin bearer token; anonymous sessions remain read-only.
+1. An MCP client submits an operation; the gateway validates the exact root/SAF selector, path shape, and size limits. File mutations require a provider or admin bearer token; anonymous sessions remain read-only and are always subject to manual device approval, even when “Izin Penuh” is enabled.
 2. The request is queued for the paired device and attributed to the provider credential.
 3. Android WorkManager claims it using a short delivery lease.
 4. The app persists the request and acknowledges `awaiting_approval` by default.
-5. The user can approve or deny in Connection > Status. Enabling “Izin Penuh” skips per-operation approval for supported tools, but never bypasses Android OS permissions, SAF grants, path containment, or size limits.
+5. The user can approve or deny in Connection > Status. Enabling “Izin Penuh” skips per-operation approval for supported tools from authenticated MCP providers, but anonymous MCP sessions always require manual device approval. It never bypasses Android OS permissions, SAF grants, path containment, or size limits.
 6. The action worker runs the approved operation using Android APIs and submits a bounded result.
 7. The provider checks `phone_request_status` for completion.
 
@@ -50,7 +51,7 @@ The paired phone calls an authenticated device log endpoint and displays the lat
 
 ## Not yet implemented
 
-- File edit/replace/insert, hashing/comparison, archive handling, and directory-tree reporting.
+- Archive handling, folder-size and directory-tree reporting, range reads, and batch metadata tools.
 - File writes through SAF document providers; current mutation support is limited to filesystem-backed approved roots.
 - Recoverable delete.
 - FCM push wake-up or a foreground service for real-time delivery.

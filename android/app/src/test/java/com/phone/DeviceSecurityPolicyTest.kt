@@ -7,20 +7,28 @@ import org.junit.Test
 class DeviceSecurityPolicyTest {
     @Test
     fun approvalIsRequiredByDefault() {
-        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false))
+        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false, authenticatedProvider = true))
+        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false, authenticatedProvider = false))
     }
 
     @Test
-    fun fullAccessOnlySkipsPerOperationApproval() {
-        assertFalse(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = true))
+    fun fullAccessSkipsApprovalOnlyForAuthenticatedProviders() {
+        assertFalse(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = true, authenticatedProvider = true))
+        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = true, authenticatedProvider = false))
     }
 
     @Test
-    fun dispatcherAllowsOnlyImplementedReadOnlyOperations() {
-        listOf("phone_status", "phone_list", "phone_search", "phone_stat", "phone_read")
-            .forEach { assertTrue(DeviceSecurityPolicy.supportsReadOnlyOperation(it)) }
+    fun dispatcherAllowsOnlyImplementedOperations() {
+        listOf(
+            "phone_status", "phone_list", "phone_search", "phone_stat", "phone_read",
+            "phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list",
+            "phone_device_info", "phone_media_list", "phone_recent_files", "phone_screen_info",
+            "phone_system_info", "phone_write_file", "phone_append_file", "phone_create_directory",
+            "phone_copy_file", "phone_rename_file", "phone_file_exists", "phone_file_hash",
+            "phone_compare_files", "phone_edit_file", "phone_replace_text", "phone_insert_text"
+        ).forEach { assertTrue("Expected supported operation: $it", DeviceSecurityPolicy.supportsOperation(it)) }
 
-        listOf("phone_write", "phone_delete", "phone_move", "shell", "exec")
-            .forEach { assertFalse(DeviceSecurityPolicy.supportsReadOnlyOperation(it)) }
+        listOf("phone_delete_file", "phone_delete", "shell", "exec", "phone_execute_command")
+            .forEach { assertFalse("Unexpectedly supported operation: $it", DeviceSecurityPolicy.supportsOperation(it)) }
     }
 }
