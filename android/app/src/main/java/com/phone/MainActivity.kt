@@ -81,7 +81,7 @@ private enum class Destination(val title: String, val icon: ImageVector) {
     Settings("Settings", Icons.Default.Settings)
 }
 
-private enum class ConnectionSection(val title: String) {
+internal enum class ConnectionSection(val title: String) {
     Status("Status"), McpUrl("MCP URL"), Log("Log")
 }
 
@@ -583,28 +583,7 @@ private fun ConnectionScreen(
     section: ConnectionSection,
     onSectionChange: (ConnectionSection) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ConnectionSection.entries.forEach { item ->
-                FilterChip(
-                    selected = section == item,
-                    onClick = { onSectionChange(item) },
-                    label = { Text(item.title) }
-                )
-            }
-        }
-        when (section) {
-            ConnectionSection.Status -> PlaceholderScreen(
-                "Connection status", "This device has not been paired with the Vercel backend."
-            )
-            ConnectionSection.McpUrl -> PlaceholderScreen(
-                "MCP endpoint", "The endpoint will appear after secure device pairing. No token is stored in the URL."
-            )
-            ConnectionSection.Log -> PlaceholderScreen(
-                "MCP activity", "Live provider logs will appear after backend integration."
-            )
-        }
-    }
+    ConnectionPairingScreen(section, onSectionChange)
 }
 
 @Composable
