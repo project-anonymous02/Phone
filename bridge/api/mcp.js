@@ -1,45 +1,42 @@
 const { randomBytes, randomUUID } = require("node:crypto");
 const { getDb } = require("../lib/db");
 const { sha256, constantTimeEqual, bearer } = require("../lib/security");
+const { validateToolArguments, UUID_PATTERN } = require("../lib/tool-validation");
 const MAX_BODY = 64 * 1024;
 const tools = [
   { name:"phone_create_pairing_code", description:"Create a one-time pairing code for the Phone app. Enter it in the app; MCP and device credentials remain separate.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_status", description:"Request status from the paired Android phone.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
-  { name:"phone_list", description:"List a directory inside an app-accessible root or explicitly granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string"},treeId:{type:"string"},documentId:{type:"string"}},additionalProperties:false} },
+  { name:"phone_list", description:"List a directory inside an app-accessible root or explicitly granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},treeId:{type:"string"},documentId:{type:"string"}},additionalProperties:false} },
   { name:"phone_search", description:"Search file names inside an approved root or granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},treeId:{type:"string"},query:{type:"string",minLength:1,maxLength:128},maxDepth:{type:"integer",minimum:0,maximum:12},maxResults:{type:"integer",minimum:1,maximum:200}},required:["query"],additionalProperties:false} },
-  { name:"phone_stat", description:"Read metadata for an item inside an approved root or granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string"},treeId:{type:"string"},documentId:{type:"string"}},additionalProperties:false} },
-  { name:"phone_read", description:"Read at most 1 MiB from a file in an approved root or granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string"},treeId:{type:"string"},documentId:{type:"string"},offset:{type:"integer",minimum:0},length:{type:"integer",minimum:1,maximum:1048576}},required:["length"],additionalProperties:false} },
+  { name:"phone_stat", description:"Read metadata for an item inside an approved root or granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},treeId:{type:"string"},documentId:{type:"string"}},additionalProperties:false} },
+  { name:"phone_read", description:"Read at most 1 MiB from a file in an approved root or granted SAF tree. The returned bytes are Base64 encoded.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},treeId:{type:"string"},documentId:{type:"string"},offset:{type:"integer",minimum:0},length:{type:"integer",minimum:1,maximum:1048576}},required:["length"],additionalProperties:false} },
   { name:"phone_request_status", description:"Check the state/result of a previously queued phone operation.", inputSchema:{type:"object",properties:{requestId:{type:"string",minLength:36,maxLength:36}},required:["requestId"],additionalProperties:false} }
 ];
 const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read"]);
 function send(res,status,body) { res.statusCode=status; res.setHeader("content-type","application/json; charset=utf-8"); res.setHeader("cache-control","no-store"); res.end(JSON.stringify(body)); }
 function rpcError(id,code,message) { return {jsonrpc:"2.0",id:id??null,error:{code,message}}; }
-function validate(name,a) {
-  if (!a || typeof a !== "object" || Array.isArray(a)) throw new Error("Arguments must be an object.");
-  if (["phone_list","phone_stat","phone_read"].includes(name)) {
-    const app = typeof a.rootId==="string" && typeof a.relativePath==="string";
-    const saf = typeof a.treeId==="string" && typeof a.documentId==="string";
-    if (!app && !saf) throw new Error("Provide rootId/relativePath or treeId/documentId.");
-  }
-  if (name==="phone_search" && (!String(a.query||"").trim() || (!a.rootId && !a.treeId))) throw new Error("Search requires query and an approved rootId or treeId.");
-  if (name==="phone_read" && (!Number.isSafeInteger(a.length) || a.length<1 || a.length>1048576 || (a.offset!==undefined && (!Number.isSafeInteger(a.offset)||a.offset<0)))) throw new Error("Invalid bounded read window.");
-  return a;
-}
 async function toolCall(name,args) {
   const sql=getDb();
   if (name==="phone_create_pairing_code") {
+    validateToolArguments(name,args);
     const code=randomBytes(10).toString("hex").toUpperCase();
     const expires=new Date(Date.now()+300000);
     await sql`INSERT INTO phone_bridge.pairing_codes(code_hash,expires_at) VALUES (${sha256(code)},${expires})`;
     return {code,expiresAt:expires.toISOString(),oneTime:true};
   }
   if (name==="phone_request_status") {
-    const rows=await sql`SELECT id,state,result,error_message,created_at,completed_at FROM phone_bridge.requests WHERE id=${args.requestId}::uuid LIMIT 1`;
+    const a=validateToolArguments(name,args);
+    await sql`UPDATE phone_bridge.requests SET state='expired',lease_expires_at=NULL,
+      error_message='Request expired before completion',completed_at=now()
+      WHERE id=${a.requestId}::uuid AND state IN ('queued','delivered','awaiting_approval','executing')
+        AND expires_at<=now()`;
+    const rows=await sql`SELECT id,state,result,error_message,created_at,completed_at
+      FROM phone_bridge.requests WHERE id=${a.requestId}::uuid LIMIT 1`;
     if (!rows.length) throw new Error("Request not found.");
     return rows[0];
   }
   if (!operations.has(name)) throw new Error("Unknown tool.");
-  const a=validate(name,args);
+  const a=validateToolArguments(name,args);
   const devices=await sql`SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1`;
   if (!devices.length) throw new Error("No phone paired. Call phone_create_pairing_code first.");
   const id=randomUUID(), expiry=new Date(Date.now()+600000), deviceId=devices[0].device_id;

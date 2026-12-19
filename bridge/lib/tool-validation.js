@@ -1,0 +1,63 @@
+const UUID_PATTERN=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ROOT_ID_PATTERN=/^[A-Za-z0-9._-]{1,64}$/;
+
+function object(value){
+  if(!value||typeof value!=="object"||Array.isArray(value)) throw new Error("Arguments must be an object.");
+  return value;
+}
+function keys(value,allowed){
+  for(const key of Object.keys(value)) if(!allowed.includes(key)) throw new Error(`Unknown argument: ${key}`);
+}
+function rootPath(value){
+  if(typeof value.rootId!=="string"||!ROOT_ID_PATTERN.test(value.rootId)) throw new Error("A valid rootId is required.");
+  if(typeof value.relativePath!=="string"||value.relativePath.length>2048) throw new Error("relativePath must be a string up to 2048 characters.");
+  if(value.relativePath.startsWith("/")||value.relativePath.includes("\\")||value.relativePath.split("/").some(part=>part===".."||part===".")) {
+    throw new Error("relativePath must remain relative to the selected root.");
+  }
+}
+function safPath(value){
+  if(typeof value.treeId!=="string"||!value.treeId.trim()||value.treeId.length>2048) throw new Error("A valid granted treeId is required.");
+  if(typeof value.documentId!=="string"||!value.documentId.trim()||value.documentId.length>4096) throw new Error("A valid documentId is required.");
+}
+function validateToolArguments(name,args){
+  const a=object(args);
+  if(name==="phone_create_pairing_code"||name==="phone_status"){
+    keys(a,[]);
+    return a;
+  }
+  if(name==="phone_request_status"){
+    keys(a,["requestId"]);
+    if(typeof a.requestId!=="string"||!UUID_PATTERN.test(a.requestId)) throw new Error("requestId must be a valid UUID.");
+    return a;
+  }
+  if(name==="phone_list"||name==="phone_stat"||name==="phone_read"){
+    keys(a,["rootId","relativePath","treeId","documentId","offset","length"]);
+    const app=typeof a.rootId==="string"||typeof a.relativePath==="string";
+    const saf=typeof a.treeId==="string"||typeof a.documentId==="string";
+    if(app===saf) throw new Error("Provide exactly one storage root or granted SAF tree.");
+    if(app) rootPath(a); else safPath(a);
+    if(name==="phone_read"){
+      if(!Number.isSafeInteger(a.length)||a.length<1||a.length>1048576) throw new Error("length must be between 1 and 1 MiB.");
+      if(a.offset!==undefined&&(!Number.isSafeInteger(a.offset)||a.offset<0)) throw new Error("offset must be a non-negative safe integer.");
+    } else if(a.offset!==undefined||a.length!==undefined) {
+      throw new Error("offset and length are only valid for phone_read.");
+    }
+    return a;
+  }
+  if(name==="phone_search"){
+    keys(a,["rootId","treeId","query","maxDepth","maxResults"]);
+    const hasRoot=typeof a.rootId==="string";
+    const hasTree=typeof a.treeId==="string";
+    if(hasRoot===hasTree) throw new Error("Provide exactly one rootId or treeId.");
+    if(hasRoot){
+      if(!ROOT_ID_PATTERN.test(a.rootId)) throw new Error("Invalid rootId.");
+    } else if(!a.treeId.trim()||a.treeId.length>2048) throw new Error("Invalid granted treeId.");
+    if(typeof a.query!=="string"||a.query.trim().length<1||a.query.length>128) throw new Error("query must contain 1 to 128 characters.");
+    if(a.maxDepth!==undefined&&(!Number.isSafeInteger(a.maxDepth)||a.maxDepth<0||a.maxDepth>12)) throw new Error("maxDepth must be between 0 and 12.");
+    if(a.maxResults!==undefined&&(!Number.isSafeInteger(a.maxResults)||a.maxResults<1||a.maxResults>200)) throw new Error("maxResults must be between 1 and 200.");
+    return a;
+  }
+  throw new Error("Unknown tool.");
+}
+
+module.exports={validateToolArguments,UUID_PATTERN};
