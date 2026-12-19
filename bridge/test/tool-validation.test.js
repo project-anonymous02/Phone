@@ -8,6 +8,12 @@ test("accepts bounded app-root file requests", () => {
   }), { rootId: "internal_files", relativePath: "notes/readme.txt", offset: 0, length: 1024 });
 });
 
+test("accepts listing the root of a granted SAF tree", () => {
+  assert.deepEqual(validateToolArguments("phone_list", { treeId: "content://provider/tree/primary%3ADocuments" }), {
+    treeId: "content://provider/tree/primary%3ADocuments"
+  });
+});
+
 test("rejects root traversal and absolute paths", () => {
   for (const relativePath of ["../secret", "folder/../secret", "/etc/passwd", "folder\\secret"]) {
     assert.throws(() => validateToolArguments("phone_list", { rootId: "internal_files", relativePath }));

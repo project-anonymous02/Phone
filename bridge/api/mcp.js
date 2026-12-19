@@ -1,7 +1,7 @@
 const { randomBytes, randomUUID } = require("node:crypto");
 const { getDb } = require("../lib/db");
 const { sha256, constantTimeEqual, bearer } = require("../lib/security");
-const { validateToolArguments, UUID_PATTERN } = require("../lib/tool-validation");
+const { validateToolArguments } = require("../lib/tool-validation");
 const MAX_BODY = 64 * 1024;
 const tools = [
   { name:"phone_create_pairing_code", description:"Create a one-time pairing code for the Phone app. Enter it in the app; MCP and device credentials remain separate.", inputSchema:{type:"object",properties:{},additionalProperties:false} },

@@ -9,15 +9,23 @@ function keys(value,allowed){
   for(const key of Object.keys(value)) if(!allowed.includes(key)) throw new Error(`Unknown argument: ${key}`);
 }
 function rootPath(value){
+  if(value.treeId!==undefined||value.documentId!==undefined) throw new Error("Do not mix app roots and SAF tree arguments.");
   if(typeof value.rootId!=="string"||!ROOT_ID_PATTERN.test(value.rootId)) throw new Error("A valid rootId is required.");
   if(typeof value.relativePath!=="string"||value.relativePath.length>2048) throw new Error("relativePath must be a string up to 2048 characters.");
   if(value.relativePath.startsWith("/")||value.relativePath.includes("\\")||value.relativePath.split("/").some(part=>part===".."||part===".")) {
     throw new Error("relativePath must remain relative to the selected root.");
   }
 }
-function safPath(value){
+function safTree(value,documentRequired){
+  if(value.rootId!==undefined||value.relativePath!==undefined) throw new Error("Do not mix app roots and SAF tree arguments.");
   if(typeof value.treeId!=="string"||!value.treeId.trim()||value.treeId.length>2048) throw new Error("A valid granted treeId is required.");
-  if(typeof value.documentId!=="string"||!value.documentId.trim()||value.documentId.length>4096) throw new Error("A valid documentId is required.");
+  if(documentRequired&&(typeof value.documentId!=="string"||!value.documentId.trim()||value.documentId.length>4096)) {
+    throw new Error("A valid documentId is required.");
+  }
+  if(!documentRequired&&value.documentId!==undefined&&
+    (typeof value.documentId!=="string"||value.documentId.length>4096)) {
+    throw new Error("documentId must be a string up to 4096 characters.");
+  }
 }
 function validateToolArguments(name,args){
   const a=object(args);
@@ -32,10 +40,10 @@ function validateToolArguments(name,args){
   }
   if(name==="phone_list"||name==="phone_stat"||name==="phone_read"){
     keys(a,["rootId","relativePath","treeId","documentId","offset","length"]);
-    const app=typeof a.rootId==="string"||typeof a.relativePath==="string";
-    const saf=typeof a.treeId==="string"||typeof a.documentId==="string";
-    if(app===saf) throw new Error("Provide exactly one storage root or granted SAF tree.");
-    if(app) rootPath(a); else safPath(a);
+    const hasApp=a.rootId!==undefined||a.relativePath!==undefined;
+    const hasSaf=a.treeId!==undefined||a.documentId!==undefined;
+    if(hasApp===hasSaf) throw new Error("Provide exactly one storage root or granted SAF tree.");
+    if(hasApp) rootPath(a); else safTree(a,name!=="phone_list");
     if(name==="phone_read"){
       if(!Number.isSafeInteger(a.length)||a.length<1||a.length>1048576) throw new Error("length must be between 1 and 1 MiB.");
       if(a.offset!==undefined&&(!Number.isSafeInteger(a.offset)||a.offset<0)) throw new Error("offset must be a non-negative safe integer.");
@@ -46,12 +54,13 @@ function validateToolArguments(name,args){
   }
   if(name==="phone_search"){
     keys(a,["rootId","treeId","query","maxDepth","maxResults"]);
-    const hasRoot=typeof a.rootId==="string";
-    const hasTree=typeof a.treeId==="string";
+    const hasRoot=a.rootId!==undefined, hasTree=a.treeId!==undefined;
     if(hasRoot===hasTree) throw new Error("Provide exactly one rootId or treeId.");
     if(hasRoot){
-      if(!ROOT_ID_PATTERN.test(a.rootId)) throw new Error("Invalid rootId.");
-    } else if(!a.treeId.trim()||a.treeId.length>2048) throw new Error("Invalid granted treeId.");
+      if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId)) throw new Error("Invalid rootId.");
+    } else if(typeof a.treeId!=="string"||!a.treeId.trim()||a.treeId.length>2048) {
+      throw new Error("Invalid granted treeId.");
+    }
     if(typeof a.query!=="string"||a.query.trim().length<1||a.query.length>128) throw new Error("query must contain 1 to 128 characters.");
     if(a.maxDepth!==undefined&&(!Number.isSafeInteger(a.maxDepth)||a.maxDepth<0||a.maxDepth>12)) throw new Error("maxDepth must be between 0 and 12.");
     if(a.maxResults!==undefined&&(!Number.isSafeInteger(a.maxResults)||a.maxResults<1||a.maxResults>200)) throw new Error("maxResults must be between 1 and 200.");
