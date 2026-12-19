@@ -16,14 +16,14 @@ module.exports=async function(req,res){
     const rows=next==="awaiting_approval"
       ? await sql`UPDATE phone_bridge.requests SET state='awaiting_approval',lease_expires_at=NULL
           WHERE id=${b.requestId}::uuid AND device_id=${id} AND state='delivered'
-            AND lease_expires_at>now() AND expires_at>now() RETURNING id`
+            AND lease_expires_at>now() AND expires_at>now() RETURNING id,client_id`
       : await sql`UPDATE phone_bridge.requests SET state='executing',lease_expires_at=NULL
           WHERE id=${b.requestId}::uuid AND device_id=${id}
             AND ((state='delivered' AND lease_expires_at>now()) OR state='awaiting_approval')
-            AND expires_at>now() RETURNING id`;
+            AND expires_at>now() RETURNING id,client_id`;
     if(!rows.length)return send(res,409,{error:"Request is no longer active for this device"});
-    await sql`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
-      VALUES(${id},'phone',${next==="awaiting_approval"?"approval_pending":"approval_granted"},${b.requestId},${next})`;
+    await sql`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
+      VALUES(${id},${rows[0].client_id},'phone',${next==="awaiting_approval"?"approval_pending":"approval_granted"},${b.requestId},${next})`;
     return send(res,200,{accepted:true,state:next});
   }catch{return send(res,503,{error:"Acknowledgement service unavailable"});}
 };

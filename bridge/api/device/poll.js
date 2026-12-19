@@ -13,24 +13,24 @@ module.exports=async function(req,res){
       const expired=await tx`UPDATE phone_bridge.requests
         SET state='expired',lease_expires_at=NULL,error_message='Request expired before completion',completed_at=now()
         WHERE device_id=${id} AND state IN ('queued','delivered','awaiting_approval','executing')
-          AND expires_at<=now() RETURNING id`;
-      for(const row of expired) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
-        VALUES(${id},'system','expire',${row.id},'expired')`;
+          AND expires_at<=now() RETURNING id,client_id`;
+      for(const row of expired) await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
+        VALUES(${id},${row.client_id},'system','expire',${row.id},'expired')`;
 
       const exhausted=await tx`UPDATE phone_bridge.requests
         SET state='failed',lease_expires_at=NULL,error_message='Delivery lease expired after maximum attempts',completed_at=now()
         WHERE device_id=${id} AND state='delivered' AND (lease_expires_at IS NULL OR lease_expires_at<=now())
-          AND delivery_attempts>=max_delivery_attempts RETURNING id`;
-      for(const row of exhausted) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
-        VALUES(${id},'system','delivery_exhausted',${row.id},'failed')`;
+          AND delivery_attempts>=max_delivery_attempts RETURNING id,client_id`;
+      for(const row of exhausted) await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
+        VALUES(${id},${row.client_id},'system','delivery_exhausted',${row.id},'failed')`;
       const reclaimed=await tx`UPDATE phone_bridge.requests
         SET state='queued',lease_expires_at=NULL
         WHERE device_id=${id} AND state='delivered' AND (lease_expires_at IS NULL OR lease_expires_at<=now())
-          AND delivery_attempts<max_delivery_attempts RETURNING id`;
-      for(const row of reclaimed) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
-        VALUES(${id},'system','lease_reclaim',${row.id},'queued')`;
+          AND delivery_attempts<max_delivery_attempts RETURNING id,client_id`;
+      for(const row of reclaimed) await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
+        VALUES(${id},${row.client_id},'system','lease_reclaim',${row.id},'queued')`;
 
-      const rows=await tx`SELECT id,tool_name,arguments,approval_required,created_at,expires_at,
+      const rows=await tx`SELECT id,client_id,tool_name,arguments,approval_required,created_at,expires_at,
           delivery_attempts,max_delivery_attempts
         FROM phone_bridge.requests WHERE device_id=${id} AND state='queued' AND expires_at>now()
         ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`;
@@ -39,11 +39,11 @@ module.exports=async function(req,res){
         SET state='delivered',lease_expires_at=now()+(${LEASE_SECONDS} * interval '1 second'),
             delivery_attempts=delivery_attempts+1
         WHERE id=${rows[0].id} AND state='queued'
-        RETURNING id,tool_name,arguments,approval_required,created_at,expires_at,
+        RETURNING id,client_id,tool_name,arguments,approval_required,created_at,expires_at,
           delivery_attempts,max_delivery_attempts,lease_expires_at`;
       if(!claimed.length)return null;
-      await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome,metadata)
-        VALUES(${id},'phone','deliver',${rows[0].id},'delivered',
+      await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome,metadata)
+        VALUES(${id},${claimed[0].client_id},'phone','deliver',${claimed[0].id},'delivered',
           ${tx.json({leaseSeconds:LEASE_SECONDS,attempt:claimed[0].delivery_attempts})})`;
       return claimed[0];
     });

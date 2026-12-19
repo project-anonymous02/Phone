@@ -18,10 +18,11 @@ module.exports=async function(req,res){
       completed_at=now(),lease_expires_at=NULL
       WHERE id=${b.requestId}::uuid AND device_id=${id}
         AND state IN ('delivered','awaiting_approval','executing') AND expires_at>now()
-        AND (state<>'delivered' OR lease_expires_at>now()) RETURNING id`;
+        AND (state<>'delivered' OR lease_expires_at>now()) RETURNING id,client_id`;
     if(!rows.length)return send(res,409,{error:"Request is not active for this device or its delivery lease expired"});
-    await sql`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome,metadata)
-      VALUES(${id},'phone','complete',${b.requestId},${b.state},${sql.json({resultBytes:Buffer.byteLength(JSON.stringify(result))})})`;
+    await sql`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome,metadata)
+      VALUES(${id},${rows[0].client_id},'phone','complete',${b.requestId},${b.state},
+        ${sql.json({resultBytes:Buffer.byteLength(JSON.stringify(result))})})`;
     return send(res,200,{accepted:true});
   }catch{return send(res,503,{error:"Result service unavailable"});}
 };
