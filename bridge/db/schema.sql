@@ -4,6 +4,7 @@ REVOKE ALL ON SCHEMA phone_bridge FROM PUBLIC, anon, authenticated;
 CREATE TABLE IF NOT EXISTS phone_bridge.devices(
  device_id text PRIMARY KEY CHECK(device_id ~ '^[A-Za-z0-9._-]{1,64}$'),
  token_hash text NOT NULL, mcp_secret_hash text, enabled boolean NOT NULL DEFAULT true,
+ full_access_enabled boolean NOT NULL DEFAULT false,
  paired_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz
 );
 CREATE TABLE IF NOT EXISTS phone_bridge.pairing_codes(

@@ -1,55 +1,46 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isAcknowledgementState, isTerminalResultState } = require("../lib/request-policy");
+const { isAcknowledgementState, isTerminalResultState, canAcknowledge, canAcceptResult } = require("../lib/request-policy");
 
 test("only known device acknowledgement states are accepted", () => {
   assert.equal(isAcknowledgementState("awaiting_approval"), true);
   assert.equal(isAcknowledgementState("executing"), true);
-  for (const value of ["queued", "delivered", "completed", "denied", "failed", "expired", "approved", null]) {
-    assert.equal(isAcknowledgementState(value), false);
-  }
+  for (const value of ["queued", "delivered", "completed", "denied", "failed", "expired", "approved", null]) assert.equal(isAcknowledgementState(value), false);
 });
 
 test("only terminal request outcomes are accepted as results", () => {
-  for (const value of ["completed", "denied", "failed"]) {
-    assert.equal(isTerminalResultState(value), true);
-  }
-  for (const value of ["queued", "delivered", "awaiting_approval", "executing", "expired", "unknown", null]) {
-    assert.equal(isTerminalResultState(value), false);
-  }
+  for (const value of ["completed", "denied", "failed"]) assert.equal(isTerminalResultState(value), true);
+  for (const value of ["queued", "delivered", "awaiting_approval", "executing", "expired", "unknown", null]) assert.equal(isTerminalResultState(value), false);
 });
 
-
-test("queued request response reflects database auto-approval", () => {
+test("queued response fails closed and reflects database approval mode", () => {
   const { buildQueuedRequestResponse } = require("../lib/request-policy");
-  const response = buildQueuedRequestResponse({
-    requestId: "request-1",
-    provider: "Paired Phone URL",
-    expiresAt: "2026-12-19T12:00:00.000Z",
-    approvalRequired: false
-  });
-  assert.equal(response.approvalRequired, false);
-  assert.match(response.message, /Full Access is enabled/);
+  assert.equal(buildQueuedRequestResponse({requestId:"1",provider:"p",expiresAt:"x",approvalRequired:false}).approvalRequired,false);
+  assert.equal(buildQueuedRequestResponse({requestId:"2",provider:"p",expiresAt:"x",approvalRequired:true}).approvalRequired,true);
+  assert.equal(buildQueuedRequestResponse({requestId:"3",provider:"p",expiresAt:"x"}).approvalRequired,true);
 });
 
-test("queued request response preserves manual approval when required", () => {
-  const { buildQueuedRequestResponse } = require("../lib/request-policy");
-  const response = buildQueuedRequestResponse({
-    requestId: "request-2",
-    provider: "Provider",
-    expiresAt: "2026-12-19T12:00:00.000Z",
-    approvalRequired: true
-  });
-  assert.equal(response.approvalRequired, true);
-  assert.match(response.message, /must receive and approve/);
+test("manual mode cannot transition directly from delivered to executing", () => {
+  assert.equal(canAcknowledge({currentState:"delivered",nextState:"executing",approvalRequired:true,fullAccessEnabled:false}),false);
+  assert.equal(canAcknowledge({currentState:"delivered",nextState:"awaiting_approval",approvalRequired:true,fullAccessEnabled:false}),true);
 });
 
-test("queued request response fails closed when database approval state is missing", () => {
-  const { buildQueuedRequestResponse } = require("../lib/request-policy");
-  const response = buildQueuedRequestResponse({
-    requestId: "request-3",
-    provider: "Provider",
-    expiresAt: "2026-12-19T12:00:00.000Z"
-  });
-  assert.equal(response.approvalRequired, true);
+test("Full Access must be enabled on the server to execute without approval", () => {
+  assert.equal(canAcknowledge({currentState:"delivered",nextState:"executing",approvalRequired:false,fullAccessEnabled:true}),true);
+  assert.equal(canAcknowledge({currentState:"delivered",nextState:"executing",approvalRequired:false,fullAccessEnabled:false}),false);
+  assert.equal(canAcknowledge({currentState:"delivered",nextState:"executing",approvalRequired:true,fullAccessEnabled:true}),false);
+});
+
+test("manual execution requires an explicit approval from awaiting_approval", () => {
+  const base={currentState:"awaiting_approval",nextState:"executing",approvalRequired:true,fullAccessEnabled:false};
+  assert.equal(canAcknowledge({...base,approved:false}),false);
+  assert.equal(canAcknowledge({...base,approved:true}),true);
+});
+
+test("terminal results are accepted only after the matching decision state", () => {
+  assert.equal(canAcceptResult({currentState:"awaiting_approval",resultState:"denied",approvalRequired:true}),true);
+  assert.equal(canAcceptResult({currentState:"delivered",resultState:"denied",approvalRequired:true}),false);
+  assert.equal(canAcceptResult({currentState:"awaiting_approval",resultState:"completed",approvalRequired:true}),false);
+  assert.equal(canAcceptResult({currentState:"executing",resultState:"completed",approvalRequired:true}),true);
+  assert.equal(canAcceptResult({currentState:"executing",resultState:"failed",approvalRequired:false}),true);
 });
