@@ -28,7 +28,7 @@ function validate(name,a) {
 async function toolCall(name,args) {
   const sql=getDb();
   if (name==="phone_create_pairing_code") {
-    const code=randomBytes(5).toString("hex").toUpperCase();
+    const code=randomBytes(10).toString("hex").toUpperCase();
     const expires=new Date(Date.now()+300000);
     await sql`INSERT INTO phone_bridge.pairing_codes(code_hash,expires_at) VALUES (${sha256(code)},${expires})`;
     return {code,expiresAt:expires.toISOString(),oneTime:true};
