@@ -1,31 +1,27 @@
 # MCP tools
 
-The following names are planned, not implemented.
+## Implemented in the Vercel gateway
 
-## Discovery
-- `phone_list`
-- `phone_search`
-- `phone_tree`
-- `phone_stat`
-- `phone_storage_info`
+- `phone_create_pairing_code` — creates a one-time pairing code.
+- `phone_status` — currently enqueues a device status request; it does not yet return a live Android status snapshot.
+- `phone_list` — queues a bounded directory-list request.
+- `phone_search` — queues a bounded name-search request.
+- `phone_stat` — queues metadata lookup.
+- `phone_read` — queues a bounded read request.
+- `phone_request_status` — reads the state/result of a queued request.
 
-## Reading
-- `phone_read`
-- `phone_read_range`
-- `phone_read_metadata`
+The gateway exposes JSON-RPC `initialize`, `ping`, `tools/list`, and `tools/call` over authenticated POST requests. Device pairing, polling, and result-submission endpoints exist.
 
-## Management
-- `phone_copy`
-- `phone_move`
-- `phone_rename`
-- `phone_mkdir`
-- `phone_write`
-- `phone_edit`
-- `phone_delete`
+## Not yet end-to-end
 
-## Device
-- `phone_status`
-- `phone_permissions`
-- `phone_ping`
+The Android app does not yet poll the queue or execute queued tools. Consequently, the listed device tools are currently queue interfaces, not working remote file operations. They must not be described as complete until an Android worker executes them and posts verified results.
 
-Every tool must declare input and output schemas, enforce provider and device authorization, apply Android storage permissions, and emit a sanitized audit event. Destructive operations require explicit policy handling and recoverability where possible.
+## Planned, not implemented
+
+- `phone_tree`, storage inventory and permission diagnostics.
+- Range/metadata reads beyond the current bounded read.
+- Write/edit, copy/move/rename, mkdir, and recoverable delete.
+- Device permission/status/ping tools with live Android responses.
+- Provider-specific audit log retrieval and synchronized Connection > Log UI.
+
+Every future tool must define strict input/output schemas, enforce MCP-client and device authentication, re-check Android permission/SAF grants at execution time, honor approval policy, apply bounded payloads and idempotency, and emit sanitized audit metadata. Destructive operations require explicit approval and a recoverable workflow where feasible.
