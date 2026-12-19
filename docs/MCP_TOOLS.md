@@ -17,7 +17,7 @@
 4. Replace the base MCP URL in ChatGPT with the returned `mcpUrl`. Keep **Authentication: None**. The pairing code in that URL is the MCP capability; the full URL must be treated as a secret.
 5. The base URL without a pairing code exposes only the pairing-code setup tool. Operational tools are listed only after the URL capability validates against the active paired device.
 
-The app stores the pairing code in its existing Android Keystore-encrypted credential record so Connection > MCP URL can show and copy the complete URL after restart. Unpairing clears the local encrypted record. Anyone who obtains the complete capability URL can use the MCP connection; rotate/re-pair if it is exposed.
+The app stores the pairing code in its existing Android Keystore-encrypted credential record so Connection > MCP URL can show and copy the complete URL after restart. Unpairing first disables the server-side device and revokes its MCP URL capability, expires pending requests, then clears the local encrypted record. Anyone who obtains the complete capability URL can use the MCP connection; rotate/re-pair if it is exposed.
 
 The master `MCP_ACCESS_TOKEN` remains an optional admin credential for maintenance tools: `phone_create_mcp_client`, `phone_list_mcp_clients`, and `phone_revoke_mcp_client`. Normal ChatGPT access does not need a bearer token or provider credential. The Android device token is separate and remains internal to phone-to-bridge polling/action requests.
 

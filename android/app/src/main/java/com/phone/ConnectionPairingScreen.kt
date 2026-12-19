@@ -115,11 +115,11 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                         } else {
                             TextButton(onClick = {
                                 scope.launch {
-                                    withContext(Dispatchers.IO) { DeviceCredentialStore.clear(context) }
+                                    withContext(Dispatchers.IO) { PairingClient.unpair(context) }
                                     DeviceQueueScheduler.cancel(context)
                                     code = ""
                                     paired = false
-                                    message = "Device credentials cleared from this phone."
+                                    message = "Device unpaired and MCP URL capability revoked."
                                 }
                             }) { Text("Unpair this device") }
                         }
