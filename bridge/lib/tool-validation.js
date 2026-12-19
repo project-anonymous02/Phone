@@ -43,6 +43,24 @@ function validateToolArguments(name,args){
   }else if(a.offset!==undefined||a.length!==undefined)throw new Error("offset and length are only valid for phone_read.");
   return a;
  }
+ const fileTools=new Set(["phone_write_file","phone_append_file","phone_create_directory"]);
+ if(fileTools.has(name)){
+  keys(a,["rootId","relativePath","contentBase64","overwrite"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  if(typeof a.relativePath!=="string"||!a.relativePath||a.relativePath.length>2048||a.relativePath.startsWith("/")||a.relativePath.includes("\\")||a.relativePath.split("/").some(x=>x===".."||x==="."))throw new Error("relativePath must be a safe relative path.");
+  if(name!=="phone_create_directory"){
+   if(typeof a.contentBase64!=="string"||a.contentBase64.length>1400000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(a.contentBase64))throw new Error("contentBase64 must be valid Base64 up to 1 MiB.");
+  } else if(a.contentBase64!==undefined)throw new Error("contentBase64 is not valid for directory creation.");
+  if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_write_file"))throw new Error("overwrite is only supported as a boolean for phone_write_file.");
+  return a;
+ }
+ if(name==="phone_copy_file"||name==="phone_rename_file"){
+  keys(a,["rootId","sourcePath","targetPath","overwrite"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  for(const key of ["sourcePath","targetPath"]){const v=a[key];if(typeof v!=="string"||!v||v.length>2048||v.startsWith("/")||v.includes("\\")||v.split("/").some(x=>x===".."||x==="."))throw new Error(key+" must be a safe relative path.");}
+  if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_copy_file"))throw new Error("overwrite is only supported as a boolean for phone_copy_file.");
+  return a;
+ }
  const noArgDeviceTools=new Set(["phone_storage_info","phone_battery","phone_network_info","phone_device_info","phone_screen_info","phone_system_info"]);
  if(noArgDeviceTools.has(name)){keys(a,[]);return a;}
  if(name==="phone_app_list"||name==="phone_recent_files"){

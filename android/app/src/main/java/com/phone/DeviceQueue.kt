@@ -334,6 +334,19 @@ private object DeviceOperationRunner {
         if (tool in setOf("phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list", "phone_device_info", "phone_media_list", "phone_recent_files", "phone_screen_info", "phone_system_info")) {
             return DeviceInfoOperations.execute(context, tool, args)
         }
+        if (tool in setOf("phone_write_file", "phone_append_file", "phone_create_directory", "phone_copy_file", "phone_rename_file")) {
+            val root = resolveRoot(context, args.getString("rootId"))
+            val writer = com.phone.storage.StorageFileWriter()
+            val file = when (tool) {
+                "phone_write_file" -> writer.write(root, args.getString("relativePath"), args.getString("contentBase64"), args.optBoolean("overwrite", false))
+                "phone_append_file" -> writer.append(root, args.getString("relativePath"), args.getString("contentBase64"))
+                "phone_create_directory" -> writer.createDirectory(root, args.getString("relativePath"))
+                "phone_copy_file" -> writer.copy(root, args.getString("sourcePath"), args.getString("targetPath"), args.optBoolean("overwrite", false))
+                else -> writer.rename(root, args.getString("sourcePath"), args.getString("targetPath"))
+            }
+            return JSONObject().put("success", true).put("path", file.relativeTo(java.io.File(root.location)).invariantSeparatorsPath)
+                .put("isDirectory", file.isDirectory).put("sizeBytes", if (file.isFile) file.length() else JSONObject.NULL)
+        }
         return when (tool) {
             "phone_status" -> JSONObject()
                 .put("deviceId", DeviceCredentialStore.read(context)?.deviceId)

@@ -35,3 +35,13 @@ test("bounds device list and media queries",()=>{
   assert.throws(()=>validateToolArguments("phone_app_list",{limit:101}),/limit/);
   assert.throws(()=>validateToolArguments("phone_media_list",{mediaType:"document"}),/mediaType/);
 });
+
+
+test("validates bounded app-root file mutations",()=>{
+ assert.deepEqual(validateToolArguments("phone_write_file",{rootId:"shared_storage",relativePath:"Download/new.txt",contentBase64:"SGVsbG8="}),{rootId:"shared_storage",relativePath:"Download/new.txt",contentBase64:"SGVsbG8="});
+ assert.deepEqual(validateToolArguments("phone_create_directory",{rootId:"shared_storage",relativePath:"Download/new-folder"}),{rootId:"shared_storage",relativePath:"Download/new-folder"});
+ assert.deepEqual(validateToolArguments("phone_copy_file",{rootId:"shared_storage",sourcePath:"Download/a.txt",targetPath:"Download/b.txt"}),{rootId:"shared_storage",sourcePath:"Download/a.txt",targetPath:"Download/b.txt"});
+ assert.throws(()=>validateToolArguments("phone_write_file",{rootId:"shared_storage",relativePath:"../x",contentBase64:"QQ=="}));
+ assert.throws(()=>validateToolArguments("phone_write_file",{rootId:"shared_storage",relativePath:"a",contentBase64:"%%%"}));
+ assert.throws(()=>validateToolArguments("phone_rename_file",{rootId:"shared_storage",sourcePath:"a",targetPath:"b",overwrite:true}));
+});
