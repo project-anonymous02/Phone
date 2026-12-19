@@ -428,31 +428,10 @@ private fun ExplorerScreen(
                     }
                 }
             }
-            snapshot?.let { data ->
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    )
-                ) {
-                    Column(
-                        Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text("Shared media via MediaStore", fontWeight = FontWeight.SemiBold)
-                        Text("Photos/videos: ${data.visualMediaAccess}")
-                        Text("Images: ${data.images?.toString() ?: "Permission required"}")
-                        Text("Videos: ${data.videos?.toString() ?: "Permission required"}")
-                        Text("Audio: ${data.audio?.toString() ?: "Permission required"}")
-                        if (data.missingPermissions.isNotEmpty()) {
-                            Text(
-                                "Access not granted: ${data.missingPermissions.joinToString()}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                }
-            }
+            MediaLibraryScreen(
+                snapshot = snapshot,
+                onRequestPermissions = onRequestPermissions
+            )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = ::returnToLocations) { Text("All locations") }
