@@ -10,27 +10,23 @@ module.exports=async function(req,res){
     const sql=getDb(),d=await sql`SELECT token_hash FROM phone_bridge.devices WHERE device_id=${id} AND enabled=true LIMIT 1`;
     if(!d.length||!constantTimeEqual(d[0].token_hash,sha256(token)))return send(res,401,{error:"Unauthorized"});
     const job=await sql.begin(async tx=>{
-      // Expire requests whose overall deadline passed before attempting redelivery.
       const expired=await tx`UPDATE phone_bridge.requests
         SET state='expired',lease_expires_at=NULL,error_message='Request expired before completion'
-        WHERE device_id=${id} AND state IN ('queued','delivered') AND expires_at<=now()
-        RETURNING id`;
-      if(expired.length){
-        for(const row of expired) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
-          VALUES(${id},'system','expire',${row.id},'expired')`;
-      }
+        WHERE device_id=${id} AND state IN ('queued','delivered') AND expires_at<=now() RETURNING id`;
+      for(const row of expired) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
+        VALUES(${id},'system','expire',${row.id},'expired')`;
 
-      // Reclaim abandoned deliveries. A bounded attempt count prevents infinite redelivery.
+      // NULL lease means a request delivered by the pre-lease backend; reclaim it once.
+      const staleLease=`lease_expires_at IS NULL OR lease_expires_at<=now()`;
       const exhausted=await tx`UPDATE phone_bridge.requests
         SET state='failed',lease_expires_at=NULL,error_message='Delivery lease expired after maximum attempts',completed_at=now()
-        WHERE device_id=${id} AND state='delivered' AND lease_expires_at<=now()
+        WHERE device_id=${id} AND state='delivered' AND (lease_expires_at IS NULL OR lease_expires_at<=now())
           AND delivery_attempts>=max_delivery_attempts RETURNING id`;
       for(const row of exhausted) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
         VALUES(${id},'system','delivery_exhausted',${row.id},'failed')`;
-
       const reclaimed=await tx`UPDATE phone_bridge.requests
         SET state='queued',lease_expires_at=NULL
-        WHERE device_id=${id} AND state='delivered' AND lease_expires_at<=now()
+        WHERE device_id=${id} AND state='delivered' AND (lease_expires_at IS NULL OR lease_expires_at<=now())
           AND delivery_attempts<max_delivery_attempts RETURNING id`;
       for(const row of reclaimed) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
         VALUES(${id},'system','lease_reclaim',${row.id},'queued')`;
