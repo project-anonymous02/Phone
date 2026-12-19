@@ -4,9 +4,9 @@ Android companion for exposing explicitly authorized, bounded device file operat
 
 ## Current status
 
-**In development — not production-ready.** The repository contains an Android Compose application with storage browsing/discovery and pairing UI, a Vercel-hosted MCP gateway, device pairing/poll/result endpoints, a PostgreSQL queue schema, and CI workflows.
+**In development — not production-ready.** The repository contains an Android Compose application with storage browsing/discovery and pairing UI, a Vercel-hosted MCP gateway, device pairing/poll/result endpoints, a PostgreSQL queue schema, backend delivery leases/retries, and CI workflows.
 
-The end-to-end device worker is not connected yet. MCP calls can be queued, but the Android app does not currently poll, execute, approve, and return queued operations. The Connection > Log view and “Izin Penuh” policy are also not functionally wired.
+The end-to-end device worker is not connected yet. MCP calls can be queued and backend delivery claims can be retried, but the Android app does not currently poll, persist approvals, execute, and return queued operations. The Connection > Log view and “Izin Penuh” policy are also not functionally wired.
 
 See [Implementation audit](docs/IMPLEMENTATION_AUDIT.md) for the plan-vs-code matrix, security findings, and remaining work.
 
