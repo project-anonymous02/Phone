@@ -19,8 +19,8 @@ internal object DeviceSecurityPolicy {
         "phone_connection_info", "phone_performance_info", "phone_directory_changes", "phone_multi_execution"
     )
 
-    fun requiresApproval(fullAccessEnabled: Boolean, authenticatedProvider: Boolean): Boolean =
-        !fullAccessEnabled || !authenticatedProvider
+    fun requiresApproval(fullAccessEnabled: Boolean): Boolean =
+        !fullAccessEnabled
 
     fun supportsOperation(name: String): Boolean =
         name in supportedOperations

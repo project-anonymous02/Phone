@@ -40,11 +40,24 @@ internal object SecurityPreferences {
             .getBoolean(FULL_ACCESS, false)
 
     fun setFullAccessEnabled(context: Context, enabled: Boolean) {
+        val credentials = DeviceCredentialStore.read(context)
+        if (credentials != null) {
+            val response = DeviceApi.post("/access-mode", credentials,
+                JSONObject().put("fullAccessEnabled", enabled))
+            check(response.optBoolean("updated", false)) { "The bridge did not confirm the access-mode change." }
+        }
         check(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(FULL_ACCESS, enabled).commit()) {
             "Unable to persist the full-access setting."
         }
         if (enabled) DeviceQueueScheduler.approvePendingRequests(context)
+    }
+
+    fun resetFullAccess(context: Context) {
+        check(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(FULL_ACCESS, false).commit()) {
+            "Unable to reset the full-access setting."
+        }
     }
 }
 
@@ -182,7 +195,6 @@ internal object DeviceQueueScheduler {
     fun approvePendingRequests(context: Context) {
         if (!SecurityPreferences.isFullAccessEnabled(context)) return
         ApprovalStore.pendingForApproval(context).forEach { job ->
-            if (!job.optBoolean("authenticatedProvider", false)) return@forEach
             val requestId = job.optString("id")
             if (requestId.isNotBlank()) {
                 ApprovalStore.markDecision(context, requestId, approved = true)
@@ -246,9 +258,8 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
             if (job != null) {
                 val requestId = job.optString("id")
                 if (requestId.isBlank()) throw IOException("The bridge returned a request without an ID.")
-                val fullAccess = SecurityPreferences.isFullAccessEnabled(applicationContext)
-                val authenticatedProvider = job.optBoolean("authenticatedProvider", false)
-                val requiresApproval = DeviceSecurityPolicy.requiresApproval(fullAccess, authenticatedProvider)
+                // The bridge's database value is authoritative; local preferences may be stale.
+                val requiresApproval = job.optBoolean("approval_required", true)
                 ApprovalStore.save(applicationContext, job, locallyApproved = !requiresApproval)
                 try {
                     val nextState = if (requiresApproval) "awaiting_approval" else "executing"
@@ -293,6 +304,7 @@ class DeviceActionWorker(context: Context, parameters: WorkerParameters) :
                 DeviceApi.post(
                     "/ack", credentials,
                     JSONObject().put("requestId", requestId).put("state", "executing")
+                        .put("approved", true)
                 )
                 val result = try {
                     DeviceOperationRunner.execute(applicationContext, job)

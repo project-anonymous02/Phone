@@ -2,9 +2,11 @@ const { randomBytes, randomUUID } = require("node:crypto");
 const { getDb } = require("../lib/db");
 const { sha256, constantTimeEqual, bearer } = require("../lib/security");
 const { validateToolArguments } = require("../lib/tool-validation");
+const { readMcpPairingCode } = require("../lib/mcp-capability");
+const { buildQueuedRequestResponse } = require("../lib/request-policy");
 const MAX_BODY = 64 * 1024;
 const publicTools = [
-  { name:"phone_create_pairing_code", description:"Create a one-time 5-minute pairing code when no phone is currently paired. This public setup action is disabled after a device is paired.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_create_pairing_code", description:"Create a one-time 5-minute pairing code. Enter it in the Phone app, then append it to the MCP URL as ?pairing_code=CODE.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_status", description:"Request status from the paired Android phone.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_list", description:"List a directory inside an app-accessible root or explicitly granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},treeId:{type:"string"},documentId:{type:"string"}},additionalProperties:false} },
   { name:"phone_search", description:"Search file names inside an approved root or granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},treeId:{type:"string"},query:{type:"string",minLength:1,maxLength:128},maxDepth:{type:"integer",minimum:0,maximum:12},maxResults:{type:"integer",minimum:1,maximum:200}},required:["query"],additionalProperties:false} },
@@ -61,11 +63,17 @@ const operations = new Set(["phone_status","phone_list","phone_search","phone_st
 function send(res,status,body) { res.statusCode=status; res.setHeader("content-type","application/json; charset=utf-8"); res.setHeader("cache-control","no-store"); res.end(JSON.stringify(body)); }
 function rpcError(id,code,message) { return {jsonrpc:"2.0",id:id??null,error:{code,message}}; }
 async function authenticateMcp(req) {
+  const pairing = readMcpPairingCode(req);
+  if (pairing.present) {
+    if (!pairing.code) return null;
+    const sql = getDb(), hash = sha256(pairing.code);
+    const rows = await sql`SELECT device_id FROM phone_bridge.devices
+      WHERE enabled=true AND mcp_secret_hash=${hash} LIMIT 1`;
+    if (!rows.length) return null;
+    return {admin:false,anonymous:false,id:null,name:"Paired Phone URL",capability:true};
+  }
   const supplied=bearer(req),master=process.env.MCP_ACCESS_TOKEN;
-  // No Authorization header is supported for ChatGPT MCP clients that cannot
-  // configure static bearer credentials. Such callers get read-only tools and
-  // always require manual device approval, even when Full Access is enabled.
-  if(!supplied)return {admin:false,anonymous:true,id:null,name:"Unauthenticated MCP client"};
+  if(!supplied)return {admin:false,anonymous:true,id:null,name:"Unpaired MCP setup"};
   if(!master)return null;
   if(constantTimeEqual(master,supplied))return {admin:true,anonymous:false,id:null,name:"MCP admin"};
   const sql=getDb(),hash=sha256(supplied);
@@ -93,8 +101,11 @@ async function toolCall(name,args,client) {
     } else {
       await sql`INSERT INTO phone_bridge.pairing_codes(code_hash,expires_at) VALUES(${sha256(code)},${expires})`;
     }
-    return {code,expiresAt:expires.toISOString(),oneTime:true};
+    const mcpBaseUrl = "https://phone-bridge-anonymousssssss.vercel.app/api/mcp";
+    return {code,mcpUrl:`${mcpBaseUrl}?pairing_code=${code}`,expiresAt:expires.toISOString(),oneTime:true,
+      instruction:"Enter this code in the Phone app. After pairing, configure ChatGPT with mcpUrl and Authentication: None. The code is consumed for pairing and then acts as the URL capability until the device is unpaired or the capability is rotated." ,capabilityActiveAfterPairing:true};
   }
+  if(client.anonymous)throw new Error("A valid pairing code in the MCP URL is required. Pair this phone first.");
   if(name==="phone_create_mcp_client"){
     if(!client.admin)throw new Error("Admin credential required.");
     const a=validateToolArguments(name,args),providerName=a.name.trim();
@@ -131,13 +142,15 @@ async function toolCall(name,args,client) {
       if(!rows.length)throw new Error("Request not found.");
       return rows[0];
     }
-    if(client.anonymous){
+    if(client.id===null){
       await sql`UPDATE phone_bridge.requests SET state='expired',lease_expires_at=NULL,
         error_message='Request expired before completion',completed_at=now()
         WHERE id=${a.requestId}::uuid AND client_id IS NULL
+          AND device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1)
           AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at<=now()`;
       const rows=await sql`SELECT id,state,result,error_message,created_at,completed_at
-        FROM phone_bridge.requests WHERE id=${a.requestId}::uuid AND client_id IS NULL LIMIT 1`;
+        FROM phone_bridge.requests WHERE id=${a.requestId}::uuid AND client_id IS NULL
+        AND device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1) LIMIT 1`;
       if(!rows.length)throw new Error("Request not found for this unauthenticated MCP session.");
       return rows[0];
     }
@@ -155,7 +168,11 @@ async function toolCall(name,args,client) {
     const a=validateToolArguments(name,args),limit=a.limit??50;
     const rows=client.admin
       ? await sql`SELECT a.id,a.action,a.outcome,a.request_id,a.created_at,COALESCE(c.name,'MCP admin / legacy') AS client_name FROM phone_bridge.audit_log a LEFT JOIN phone_bridge.mcp_clients c ON c.id=a.client_id WHERE a.device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1) ORDER BY a.id DESC LIMIT ${limit}`
-      : await sql`SELECT a.id,a.action,a.outcome,a.request_id,a.created_at,c.name AS client_name FROM phone_bridge.audit_log a LEFT JOIN phone_bridge.mcp_clients c ON c.id=a.client_id WHERE a.client_id=${client.id} ORDER BY a.id DESC LIMIT ${limit}`;
+      : client.id===null
+        ? await sql`SELECT a.id,a.action,a.outcome,a.request_id,a.created_at,'Paired Phone URL' AS client_name FROM phone_bridge.audit_log a WHERE a.client_id IS NULL
+          AND a.device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1)
+          ORDER BY a.id DESC LIMIT ${limit}`
+        : await sql`SELECT a.id,a.action,a.outcome,a.request_id,a.created_at,c.name AS client_name FROM phone_bridge.audit_log a LEFT JOIN phone_bridge.mcp_clients c ON c.id=a.client_id WHERE a.client_id=${client.id} ORDER BY a.id DESC LIMIT ${limit}`;
     return {logs:rows.map(row=>({id:row.id,action:row.action,outcome:row.outcome,requestId:row.request_id,createdAt:row.created_at,clientName:row.client_name}))};
   }
   if(name==="phone_get_pending_requests"){
@@ -163,7 +180,11 @@ async function toolCall(name,args,client) {
     const a=validateToolArguments(name,args),limit=a.limit??50;
     const rows=client.admin
       ? await sql`SELECT id,tool_name,state,created_at,expires_at,approval_required FROM phone_bridge.requests WHERE device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1) AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at>now() ORDER BY created_at DESC LIMIT ${limit}`
-      : await sql`SELECT id,tool_name,state,created_at,expires_at,approval_required FROM phone_bridge.requests WHERE client_id=${client.id} AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at>now() ORDER BY created_at DESC LIMIT ${limit}`;
+      : client.id===null
+        ? await sql`SELECT id,tool_name,state,created_at,expires_at,approval_required FROM phone_bridge.requests WHERE device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1)
+          AND client_id IS NULL AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at>now()
+          ORDER BY created_at DESC LIMIT ${limit}`
+        : await sql`SELECT id,tool_name,state,created_at,expires_at,approval_required FROM phone_bridge.requests WHERE client_id=${client.id} AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at>now() ORDER BY created_at DESC LIMIT ${limit}`;
     return {requests:rows};
   }
   if(mutatingOperations.has(name)&&client.anonymous)throw new Error("Authentication required for file modifications.");
@@ -172,12 +193,17 @@ async function toolCall(name,args,client) {
   const devices=await sql`SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1`;
   if(!devices.length)throw new Error("No phone paired. Call phone_create_pairing_code with the admin credential first.");
   const id=randomUUID(),expiry=new Date(Date.now()+600000),deviceId=devices[0].device_id;
-  await sql`INSERT INTO phone_bridge.requests(id,device_id,client_id,tool_name,arguments,state,approval_required,expires_at)
-    VALUES(${id},${deviceId},${client.id},${name},${sql.json(a)},'queued',true,${expiry})`;
+  const inserted = await sql`INSERT INTO phone_bridge.requests(id,device_id,client_id,tool_name,arguments,state,approval_required,expires_at,authenticated_provider)
+    VALUES(${id},${deviceId},${client.id},${name},${sql.json(a)},'queued',true,${expiry},${!client.anonymous})
+    RETURNING approval_required`;
   await sql`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
     VALUES(${deviceId},${client.id},'mcp',${name},${id},'queued')`;
-  return {requestId:id,state:"queued",approvalRequired:true,provider:client.name,
-    expiresAt:expiry.toISOString(),message:"Queued. Phone must receive and approve this operation. Check phone_request_status."};
+  return buildQueuedRequestResponse({
+    requestId: id,
+    provider: client.name,
+    expiresAt: expiry.toISOString(),
+    approvalRequired: inserted[0]?.approval_required
+  });
 }
 module.exports = async function handler(req,res) {
   if(req.method!=="POST"){res.setHeader("allow","POST");return send(res,405,{error:"Method not allowed"});}
@@ -191,7 +217,7 @@ module.exports = async function handler(req,res) {
   if(m.method.startsWith("notifications/")){res.statusCode=202;return res.end();}
   if(m.method==="initialize")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{protocolVersion:["2025-06-18","2025-03-26","2024-11-05"].includes(m.params&&m.params.protocolVersion)?m.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"phone-bridge",version:"0.2.0"}}});
   if(m.method==="ping")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{}});
-  if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.anonymous?publicTools:[...authenticatedTools,...(client.admin?adminTools:[]),...publicTools]}});
+  if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.anonymous?[publicTools[0]]:[...authenticatedTools,...(client.admin?adminTools:[]),...publicTools]}});
   if(m.method==="tools/call"){
     const name=m.params&&m.params.name,args=m.params&&m.params.arguments||{};
     try{const result=await toolCall(name,args,client);return send(res,200,{jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:JSON.stringify(result)}]}});}

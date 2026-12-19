@@ -11,7 +11,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal data class DeviceCredentials(val deviceId: String, val token: String)
+internal data class DeviceCredentials(val deviceId: String, val token: String, val mcpPairingCode: String? = null)
 
 internal object DeviceCredentialStore {
     private const val PREFS = "phone_device_credentials"
@@ -31,7 +31,8 @@ internal object DeviceCredentialStore {
             val json = JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
             val deviceId = json.getString("deviceId")
             val token = json.getString("token")
-            if (deviceId.isBlank() || token.length < 40) null else DeviceCredentials(deviceId, token)
+            val pairingCode = json.optString("mcpPairingCode").takeIf { it.matches(Regex("^[A-F0-9]{20}$")) }
+            if (deviceId.isBlank() || token.length < 40) null else DeviceCredentials(deviceId, token, pairingCode)
         } catch (_: Exception) {
             prefs.edit().remove(VALUE).apply()
             null
@@ -44,6 +45,7 @@ internal object DeviceCredentialStore {
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(
             JSONObject().put("deviceId", credentials.deviceId).put("token", credentials.token)
+                .put("mcpPairingCode", credentials.mcpPairingCode)
                 .toString().toByteArray(Charsets.UTF_8)
         )
         val encoded = Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)

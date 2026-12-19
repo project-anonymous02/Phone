@@ -3,7 +3,8 @@ CREATE SCHEMA IF NOT EXISTS phone_bridge;
 REVOKE ALL ON SCHEMA phone_bridge FROM PUBLIC, anon, authenticated;
 CREATE TABLE IF NOT EXISTS phone_bridge.devices(
  device_id text PRIMARY KEY CHECK(device_id ~ '^[A-Za-z0-9._-]{1,64}$'),
- token_hash text NOT NULL, enabled boolean NOT NULL DEFAULT true,
+ token_hash text NOT NULL, mcp_secret_hash text, enabled boolean NOT NULL DEFAULT true,
+ full_access_enabled boolean NOT NULL DEFAULT false,
  paired_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz
 );
 CREATE TABLE IF NOT EXISTS phone_bridge.pairing_codes(
@@ -22,7 +23,7 @@ CREATE TABLE IF NOT EXISTS phone_bridge.requests(
  client_id uuid REFERENCES phone_bridge.mcp_clients(id),
  tool_name text NOT NULL, arguments jsonb NOT NULL DEFAULT '{}'::jsonb,
  state text NOT NULL CHECK(state IN ('queued','delivered','awaiting_approval','executing','completed','denied','failed','expired')),
- approval_required boolean NOT NULL DEFAULT true, result jsonb, error_message text,
+ approval_required boolean NOT NULL DEFAULT true, authenticated_provider boolean NOT NULL DEFAULT false, result jsonb, error_message text,
  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, completed_at timestamptz,
  lease_expires_at timestamptz,
  delivery_attempts integer NOT NULL DEFAULT 0 CHECK(delivery_attempts >= 0),

@@ -112,6 +112,8 @@ private fun PhoneApp() {
     var destination by rememberSaveable { mutableStateOf(Destination.Home) }
     var connectionSection by rememberSaveable { mutableStateOf(ConnectionSection.Status) }
     var fullAccess by rememberSaveable { mutableStateOf(SecurityPreferences.isFullAccessEnabled(context)) }
+    var accessModeUpdating by remember { mutableStateOf(false) }
+    var accessModeError by remember { mutableStateOf<String?>(null) }
     var snapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
     var scanError by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
@@ -191,9 +193,21 @@ private fun PhoneApp() {
                 Destination.Connection -> ConnectionScreen(connectionSection) {
                     connectionSection = it
                 }
-                Destination.Security -> SecurityScreen(fullAccess) { enabled ->
-                    SecurityPreferences.setFullAccessEnabled(context, enabled)
-                    fullAccess = enabled
+                Destination.Security -> SecurityScreen(fullAccess, accessModeUpdating, accessModeError) { enabled ->
+                    scope.launch {
+                        accessModeUpdating = true
+                        accessModeError = null
+                        try {
+                            withContext(Dispatchers.IO) {
+                                SecurityPreferences.setFullAccessEnabled(context, enabled)
+                            }
+                            fullAccess = enabled
+                        } catch (error: Exception) {
+                            accessModeError = error.message ?: "Unable to update access mode."
+                        } finally {
+                            accessModeUpdating = false
+                        }
+                    }
                 }
                 Destination.Settings -> PlaceholderScreen(
                     "Settings", "Application preferences will be added in a later phase."
@@ -603,7 +617,12 @@ private fun ConnectionScreen(
 }
 
 @Composable
-private fun SecurityScreen(fullAccess: Boolean, onFullAccessChange: (Boolean) -> Unit) {
+private fun SecurityScreen(
+    fullAccess: Boolean,
+    updating: Boolean,
+    error: String?,
+    onFullAccessChange: (Boolean) -> Unit
+) {
     var confirmEnable by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(8.dp))
@@ -623,11 +642,13 @@ private fun SecurityScreen(fullAccess: Boolean, onFullAccessChange: (Boolean) ->
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(checked = fullAccess, onCheckedChange = { enabled ->
+                Switch(enabled = !updating, checked = fullAccess, onCheckedChange = { enabled ->
                     if (enabled) confirmEnable = true else onFullAccessChange(false)
                 })
             }
         }
+        if (updating) Text("Updating access mode…", style = MaterialTheme.typography.bodySmall)
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         Text(
             "This setting only controls Phone approval prompts. It never grants Android OS permissions or SAF folder access.",
             style = MaterialTheme.typography.bodySmall,
