@@ -25,7 +25,7 @@ The Android worker, approval, provider identity, and log flows compile and pass 
 
 ## Build and install
 
-Open `android/` in Android Studio with JDK 17+ and Android SDK 35. GitHub Actions builds the debug APK, uploads it as a seven-day artifact, and runs unit tests. Open the [Android CI run](https://github.com/project-anonymous02/Phone/actions/runs/50466805106), wait for the workflow to finish successfully, then download the `phone-debug-apk-...` artifact from the run summary.
+Open `android/` in Android Studio with JDK 17+ and Android SDK 35. GitHub Actions builds the debug APK, uploads it as a seven-day artifact, and runs unit tests. The latest verified [Android CI run](https://github.com/project-anonymous02/Phone/actions/runs/50466805106) completed successfully. Open its summary and download the `phone-debug-apk-...` artifact.
 
 The bridge uses Node.js 22 and `npm test`.
 

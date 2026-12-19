@@ -66,8 +66,8 @@ These integrations are implemented in source but have **not yet been tested on t
 
 ## Verification snapshot
 
-- Android CI run `50466498590` passed Gradle validation, debug APK assembly, and unit tests for the current Android implementation.
-- The artifact workflow `50466805106` has successfully assembled and uploaded the debug APK; its final unit-test step was still running at the time of this audit.
+- Android CI run `50466498590` passed Gradle validation, debug APK assembly, and unit tests for the Android worker/security policy.
+- Android artifact run `50466805106` completed successfully: debug APK assembly, seven-day artifact upload, and unit tests all passed.
 - Bridge CI run `50466955196` passed syntax checks and request-policy/security/input-validation tests.
 - Vercel production deployment `dpl_52HidJdWiZhP2oZ5CvyLcK28VjSf` is READY for commit `2b243bb443e37a0a326d9b078e03a934cdc80879`; Node 22 and preview-only SSO settings are active.
 - Supabase initial schema, lease, approval-state, and provider-client migrations are tracked in the repository and applied. Provider-client table and request/audit `client_id` columns were verified.
