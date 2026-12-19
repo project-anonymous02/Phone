@@ -44,6 +44,7 @@ internal object SecurityPreferences {
             .edit().putBoolean(FULL_ACCESS, enabled).commit()) {
             "Unable to persist the full-access setting."
         }
+        if (enabled) DeviceQueueScheduler.approvePendingRequests(context)
     }
 }
 
@@ -175,6 +176,17 @@ internal object DeviceQueueScheduler {
     fun resumeDecidedActions(context: Context) {
         ApprovalStore.decidedActionsToResume(context).forEach { (id, approved) ->
             enqueueAction(context, id, approved)
+        }
+    }
+
+    fun approvePendingRequests(context: Context) {
+        if (!SecurityPreferences.isFullAccessEnabled(context)) return
+        ApprovalStore.pendingForApproval(context).forEach { job ->
+            val requestId = job.optString("id")
+            if (requestId.isNotBlank()) {
+                ApprovalStore.markDecision(context, requestId, approved = true)
+                enqueueAction(context, requestId, approved = true)
+            }
         }
     }
 

@@ -2,7 +2,7 @@
 
 ## Defaults
 
-- Full-access mode (Izin Penuh) defaults to OFF.
+- Full-access mode (Izin Penuh) defaults to OFF. When explicitly enabled, it automatically approves incoming supported requests and drains requests already waiting in the local approval inbox. Turning it OFF restores per-request approval for new requests.
 - Android OS permissions are authoritative and cannot be bypassed by the app toggle.
 - No root, arbitrary shell execution, or access to other apps' private data.
 - No file content is uploaded or indexed by default.
