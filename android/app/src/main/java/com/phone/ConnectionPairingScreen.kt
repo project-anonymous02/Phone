@@ -34,8 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val MCP_ENDPOINT = "https://phone-bridge-anonymousssssss.vercel.app/api/mcp"
-
 @Composable
 internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange: (ConnectionSection) -> Unit) {
     val context = LocalContext.current
@@ -79,7 +77,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                             Text("5. Jika berhasil, status berubah menjadi Paired dan inbox persetujuan akan muncul.")
                             Text("Keamanan: MCP tanpa login bisa dipanggil siapa pun yang mengetahui URL. Jangan setujui permintaan yang tidak lu kenal. Jika ditolak, data file tidak dikirim.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             Text(
-                                "MCP bisa disambungkan dengan Authentication: None. Permintaan baca file tetap harus disetujui langsung dari HP.",
+                                "MCP memakai Authentication: None. Siapa pun yang mengetahui URL dapat mengirim permintaan. Saat Izin Penuh aktif, permintaan langsung dijalankan tanpa konfirmasi per operasi.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -135,14 +133,14 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Streamable HTTP endpoint")
-                        Text(MCP_ENDPOINT, fontFamily = FontFamily.Monospace)
+                        Text(BridgeEndpoints.MCP_ENDPOINT, fontFamily = FontFamily.Monospace)
                         Button(onClick = {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("Phone MCP endpoint", MCP_ENDPOINT))
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Phone MCP endpoint", BridgeEndpoints.MCP_ENDPOINT))
                             Toast.makeText(context, "MCP URL disalin", Toast.LENGTH_SHORT).show()
                         }) { Text("Salin MCP URL") }
                         Text(
-                            "Masukkan URL ini sebagai server MCP Streamable HTTP dan pilih Authentication: None. Device token dibuat otomatis saat pairing dan hanya dipakai oleh HP untuk berkomunikasi dengan bridge. Semua operasi baca file tetap meminta persetujuan di HP.",
+                            "Masukkan URL ini sebagai server MCP Streamable HTTP dan pilih Authentication: None. Device token dibuat otomatis saat pairing dan hanya dipakai HP untuk berkomunikasi dengan bridge. Perhatian: Izin Penuh melewati persetujuan per operasi, jadi jangan bagikan URL MCP kepada orang yang tidak dipercaya.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

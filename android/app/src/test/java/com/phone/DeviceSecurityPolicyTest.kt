@@ -18,6 +18,15 @@ class DeviceSecurityPolicyTest {
     }
 
     @Test
+    fun serverApprovalDecisionIsAuthoritative() {
+        // A database Full Access decision must override stale local preferences and
+        // the legacy authenticated-provider fallback.
+        assertFalse(DeviceSecurityPolicy.requiresApproval(false, false, false))
+        assertTrue(DeviceSecurityPolicy.requiresApproval(true, true, true))
+        assertTrue(DeviceSecurityPolicy.requiresApproval(null, true, false))
+    }
+
+    @Test
     fun dispatcherAllowsOnlyImplementedOperations() {
         listOf(
             "phone_status", "phone_list", "phone_search", "phone_stat", "phone_read",
