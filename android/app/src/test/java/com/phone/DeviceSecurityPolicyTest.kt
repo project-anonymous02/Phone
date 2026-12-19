@@ -27,7 +27,8 @@ class DeviceSecurityPolicyTest {
             "phone_copy_file", "phone_rename_file", "phone_file_exists", "phone_file_hash",
             "phone_compare_files", "phone_edit_file", "phone_replace_text", "phone_insert_text",
             "phone_read_file_range", "phone_batch_stat", "phone_file_preview", "phone_folder_size",
-            "phone_generate_directory_tree"
+            "phone_generate_directory_tree", "phone_validate_json", "phone_patch_json",
+            "phone_compress_files", "phone_extract_archive"
         ).forEach { assertTrue("Expected supported operation: $it", DeviceSecurityPolicy.supportsOperation(it)) }
 
         listOf("phone_delete_file", "phone_delete", "shell", "exec", "phone_execute_command")

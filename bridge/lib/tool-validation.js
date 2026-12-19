@@ -8,6 +8,10 @@ function rootPath(value){
  if(typeof value.relativePath!=="string"||value.relativePath.length>2048)throw new Error("relativePath must be a string up to 2048 characters.");
  if(value.relativePath.startsWith("/")||value.relativePath.includes("\\")||value.relativePath.split("/").some(part=>part===".."||part==="."))throw new Error("relativePath must remain relative to the selected root.");
 }
+function safeRelativePath(value,label){
+ if(typeof value!=="string"||!value||value.length>2048||value.startsWith("/")||value.includes("\\")||value.split("/").some(x=>x===""||x==="."||x===".."))throw new Error(label+" must be a safe relative path.");
+ return value;
+}
 function safTree(value,documentRequired){
  if(value.rootId!==undefined||value.relativePath!==undefined)throw new Error("Do not mix app roots and SAF tree arguments.");
  if(typeof value.treeId!=="string"||!value.treeId.trim()||value.treeId.length>2048)throw new Error("A valid granted treeId is required.");
@@ -59,6 +63,29 @@ function validateToolArguments(name,args){
   if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
   for(const key of ["sourcePath","targetPath"]){const v=a[key];if(typeof v!=="string"||!v||v.length>2048||v.startsWith("/")||v.includes("\\")||v.split("/").some(x=>x===".."||x==="."))throw new Error(key+" must be a safe relative path.");}
   if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_copy_file"))throw new Error("overwrite is only supported as a boolean for phone_copy_file.");
+  return a;
+ }
+ if(name==="phone_validate_json"){
+  keys(a,["rootId","relativePath"]); rootPath(a); return a;
+ }
+ if(name==="phone_patch_json"){
+  keys(a,["rootId","relativePath","patchJson"]); rootPath(a);
+  if(typeof a.patchJson!=="string"||a.patchJson.length<2||a.patchJson.length>65536)throw new Error("patchJson must be a JSON object string up to 64 KiB.");
+  return a;
+ }
+ if(name==="phone_compress_files"){
+  keys(a,["rootId","paths","archivePath"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  safeRelativePath(a.archivePath,"archivePath");
+  if(!Array.isArray(a.paths)||a.paths.length<1||a.paths.length>50)throw new Error("paths must contain 1 to 50 source files.");
+  const seen=new Set(); for(const path of a.paths){safeRelativePath(path,"Each source path");if(seen.has(path))throw new Error("Duplicate source paths are not allowed.");seen.add(path);}
+  return a;
+ }
+ if(name==="phone_extract_archive"){
+  keys(a,["rootId","archivePath","destinationPath"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  safeRelativePath(a.archivePath,"archivePath"); safeRelativePath(a.destinationPath,"destinationPath");
+  if(a.archivePath===a.destinationPath)throw new Error("Archive and destination paths must differ.");
   return a;
  }
  if(name==="phone_batch_stat"){

@@ -85,3 +85,18 @@ test("validates bounded file preview and directory scans",()=>{
  assert.throws(()=>validateToolArguments("phone_folder_size",{rootId:"shared_storage",maxEntries:2001}));
  assert.throws(()=>validateToolArguments("phone_generate_directory_tree",{rootId:"shared_storage",maxEntries:201}));
 });
+
+
+test("validates strict JSON and patch bounds",()=>{
+ assert.deepEqual(validateToolArguments("phone_validate_json",{rootId:"shared_storage",relativePath:"Download/data.json"}),{rootId:"shared_storage",relativePath:"Download/data.json"});
+ assert.deepEqual(validateToolArguments("phone_patch_json",{rootId:"shared_storage",relativePath:"Download/data.json",patchJson:"{\"enabled\":true}"}),{rootId:"shared_storage",relativePath:"Download/data.json",patchJson:"{\"enabled\":true}"});
+ assert.throws(()=>validateToolArguments("phone_patch_json",{rootId:"shared_storage",relativePath:"data.json",patchJson:""}));
+});
+
+test("validates safe bounded ZIP paths and file counts",()=>{
+ assert.deepEqual(validateToolArguments("phone_compress_files",{rootId:"shared_storage",paths:["Download/a.txt"],archivePath:"Download/a.zip"}),{rootId:"shared_storage",paths:["Download/a.txt"],archivePath:"Download/a.zip"});
+ assert.deepEqual(validateToolArguments("phone_extract_archive",{rootId:"shared_storage",archivePath:"Download/a.zip",destinationPath:"Download/extracted"}),{rootId:"shared_storage",archivePath:"Download/a.zip",destinationPath:"Download/extracted"});
+ assert.throws(()=>validateToolArguments("phone_extract_archive",{rootId:"shared_storage",archivePath:"../a.zip",destinationPath:"Download/out"}));
+ assert.throws(()=>validateToolArguments("phone_compress_files",{rootId:"shared_storage",paths:Array(51).fill("a"),archivePath:"a.zip"}));
+ assert.throws(()=>validateToolArguments("phone_compress_files",{rootId:"shared_storage",paths:["a","a"],archivePath:"a.zip"}));
+});

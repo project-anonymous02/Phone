@@ -336,6 +336,10 @@ private object DeviceOperationRunner {
         if (tool in setOf("phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list", "phone_device_info", "phone_media_list", "phone_recent_files", "phone_screen_info", "phone_system_info")) {
             return DeviceInfoOperations.execute(context, tool, args)
         }
+        if (tool in setOf("phone_validate_json", "phone_patch_json", "phone_compress_files", "phone_extract_archive")) {
+            val root = resolveRoot(context, args.getString("rootId"))
+            return com.phone.storage.StorageArchiveJsonOperations.execute(root, tool, args)
+        }
         if (tool == "phone_read_file_range") return readFile(context, args)
         if (tool == "phone_file_preview") {
             val root = resolveRoot(context, args.getString("rootId"))

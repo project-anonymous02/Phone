@@ -45,7 +45,7 @@ class StorageFileWriter {
         require(source.length() <= MAX_FILE_BYTES) { "Copy source exceeds 1 MiB." }
         require(target.parentFile?.isDirectory == true) { "Target parent directory must already exist." }
         if (target.exists() && !overwrite) throw IOException("Target already exists; set overwrite=true explicitly.")
-        return atomicReplace(target, overwrite) { out -> FileInputStream(source).use { copyBounded(it, out, MAX_FILE_BYTES) } }
+        return atomicReplace(target, overwrite) { out -> FileInputStream(source).use { copyBounded(it, out, MAX_FILE_BYTES.toLong()) } }
     }
 
     fun rename(root: StorageRoot, sourcePath: String, targetPath: String): File {

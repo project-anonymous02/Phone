@@ -11,7 +11,7 @@
 - `phone_file_exists`, `phone_file_hash`, `phone_compare_files`, `phone_file_preview`, `phone_folder_size`, `phone_generate_directory_tree` — bounded existence, SHA-256, byte comparison, text preview, folder-size, and tree operations.
 - `phone_read_file_range` — bounded offset/length reads (the existing `phone_read` already supports the same range parameters).
 - `phone_batch_stat` — metadata for up to 50 paths in one approved filesystem root.
-- `phone_write_file`, `phone_append_file`, `phone_create_directory`, `phone_copy_file`, `phone_rename_file`, `phone_edit_file`, `phone_replace_text`, `phone_insert_text` — bounded file mutations within an approved app-accessible root. Mutations are exposed only to authenticated MCP clients; writes are limited to 1 MiB and never provide delete, shell, root, or cross-app private-storage access.
+- `phone_write_file`, `phone_append_file`, `phone_create_directory`, `phone_copy_file`, `phone_rename_file`, `phone_edit_file`, `phone_replace_text`, `phone_insert_text`, `phone_patch_json`, `phone_compress_files`, `phone_extract_archive` — bounded file mutations and ZIP operations within an approved app-accessible root. Mutations are exposed only to authenticated MCP clients; writes are limited to 1 MiB and never provide delete, shell, root, or cross-app private-storage access.
 - `phone_request_status` — check a request created by the same provider credential (admin credentials can inspect all requests).
 
 ## Admin-only credential tools
@@ -53,8 +53,8 @@ The paired phone calls an authenticated device log endpoint and displays the lat
 
 ## Not yet implemented
 
-- Archive handling (ZIP creation/extraction) and the remaining diagnostics/monitoring tools.
-- File writes through SAF document providers; current mutation support is limited to filesystem-backed approved roots.
+- The remaining diagnostics/monitoring tools.
+- File writes through SAF document providers; current mutation and ZIP support is limited to filesystem-backed approved roots.
 - Recoverable delete.
 - FCM push wake-up or a foreground service for real-time delivery.
 - Idempotency keys for all side-effecting actions and the complete adversarial security test matrix.
