@@ -196,7 +196,7 @@ private fun HomeScreen(snapshot: StorageSnapshot?) {
         InfoCard("Connection", "Not paired", "Pairing is not implemented yet.")
         InfoCard(
             "Storage access",
-            if (snapshot == null) "Scanningâ¦" else "Inventory ready",
+            if (snapshot == null) "ScanningÃ¢ÂÂ¦" else "Inventory ready",
             snapshot?.let {
                 "${it.roots.count { root -> root.detail.startsWith("Accessible") }} app-accessible locations found."
             } ?: "Checking app-accessible locations."
@@ -408,7 +408,7 @@ private fun ExplorerScreen(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onRefresh, enabled = !scanning) {
-                Text(if (scanning) "Scanningâ¦" else "Refresh inventory")
+                Text(if (scanning) "ScanningÃ¢ÂÂ¦" else "Refresh inventory")
             }
             Button(onClick = { folderPicker.launch(null) }) {
                 Text("Grant folder access")
@@ -418,7 +418,7 @@ private fun ExplorerScreen(
         if (selectedRoot == null && selectedTree == null) {
             Text("App-accessible directories", style = MaterialTheme.typography.titleMedium)
             if (snapshot == null) {
-                Text(if (scanning) "Scanning storageâ¦" else "Inventory is not available yet.")
+                Text(if (scanning) "Scanning storageÃ¢ÂÂ¦" else "Inventory is not available yet.")
             } else {
                 LazyColumn(
                     Modifier.weight(1f),
@@ -460,7 +460,7 @@ private fun ExplorerScreen(
                                 Column(Modifier.padding(12.dp)) {
                                     Text(tree.label, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        "User-granted folder Â· read-only",
+                                        "User-granted folder ÃÂ· read-only",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -491,17 +491,17 @@ private fun ExplorerScreen(
                 ) { Text("Reload") }
             }
             Text(
-                listing?.pathLabel ?: "Opening folderâ¦",
+                listing?.pathLabel ?: "Opening folderÃ¢ÂÂ¦",
                 style = MaterialTheme.typography.titleMedium
             )
-            if (listingLoading) Text("Loading folder contentsâ¦")
+            if (listingLoading) Text("Loading folder contentsÃ¢ÂÂ¦")
             listingError?.let {
                 Text("Folder error: $it", color = MaterialTheme.colorScheme.error)
             }
             listing?.let { current ->
                 Text(
                     "${current.totalCount} items" +
-                        if (current.truncated) " Â· showing first 500" else "",
+                        if (current.truncated) " ÃÂ· showing first 500" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -525,7 +525,7 @@ private fun ExplorerScreen(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            (if (entry.isDirectory) "ð " else "ð ") + entry.name,
+                                            (if (entry.isDirectory) "Ã°ÂÂÂ " else "Ã°ÂÂÂ ") + entry.name,
                                             fontWeight = if (entry.isDirectory) {
                                                 FontWeight.SemiBold
                                             } else FontWeight.Normal
@@ -589,6 +589,7 @@ private fun ConnectionScreen(
 
 @Composable
 private fun SecurityScreen(fullAccess: Boolean, onFullAccessChange: (Boolean) -> Unit) {
+    var confirmEnable by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(8.dp))
         Text("Access control", style = MaterialTheme.typography.headlineSmall)
@@ -601,20 +602,42 @@ private fun SecurityScreen(fullAccess: Boolean, onFullAccessChange: (Boolean) ->
                 Column(Modifier.weight(1f)) {
                     Text("Izin Penuh", fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (fullAccess) "Enabled â approval policy preview only."
-                        else "Disabled â approval mode is the default.",
+                        if (fullAccess) "Enabled â skips per-operation approval."
+                        else "Disabled â every operation requires approval.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(checked = fullAccess, onCheckedChange = onFullAccessChange)
+                Switch(checked = fullAccess, onCheckedChange = { enabled ->
+                    if (enabled) confirmEnable = true else onFullAccessChange(false)
+                })
             }
         }
         Text(
-            "This switch is still a UI preview. It does not authorize operations or grant Android permissions.",
+            "This setting only controls Phone approval prompts. It never grants Android OS permissions or SAF folder access.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (confirmEnable) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmEnable = false },
+                title = { Text("Enable Izin Penuh?") },
+                text = {
+                    Text("Phone will run supported read-only requests without asking for each operation. Android permissions and granted folders are still required. You can turn this off at any time.")
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        confirmEnable = false
+                        onFullAccessChange(true)
+                    }) { Text("Enable") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        confirmEnable = false
+                    }) { Text("Cancel") }
+                }
+            )
+        }
     }
 }
 
