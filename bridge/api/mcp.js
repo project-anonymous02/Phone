@@ -62,9 +62,9 @@ function send(res,status,body) { res.statusCode=status; res.setHeader("content-t
 function rpcError(id,code,message) { return {jsonrpc:"2.0",id:id??null,error:{code,message}}; }
 async function authenticateMcp(req) {
   const supplied=bearer(req),master=process.env.MCP_ACCESS_TOKEN;
-  // No Authorization header is supported for ChatGPT MCP clients that cannot
-  // configure static bearer credentials. Such callers get read-only tools and
-  // always require manual device approval, even when Full Access is enabled.
+  // Pairing is the device enrollment boundary. Anonymous MCP callers may use
+  // device operations; the paired device's server-side Full Access setting is
+  // the approval gate for every queued operation.
   if(!supplied)return {admin:false,anonymous:true,id:null,name:"Unauthenticated MCP client"};
   if(!master)return null;
   if(constantTimeEqual(master,supplied))return {admin:true,anonymous:false,id:null,name:"MCP admin"};
@@ -166,7 +166,6 @@ async function toolCall(name,args,client) {
       : await sql`SELECT id,tool_name,state,created_at,expires_at,approval_required FROM phone_bridge.requests WHERE client_id=${client.id} AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at>now() ORDER BY created_at DESC LIMIT ${limit}`;
     return {requests:rows};
   }
-  if(mutatingOperations.has(name)&&client.anonymous)throw new Error("Authentication required for file modifications.");
   if(!operations.has(name))throw new Error("Unknown tool.");
   const a=validateToolArguments(name,args);
   const devices=await sql`SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1`;
@@ -196,7 +195,12 @@ module.exports = async function handler(req,res) {
   if(m.method.startsWith("notifications/")){res.statusCode=202;return res.end();}
   if(m.method==="initialize")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{protocolVersion:["2025-06-18","2025-03-26","2024-11-05"].includes(m.params&&m.params.protocolVersion)?m.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"phone-bridge",version:"0.2.0"}}});
   if(m.method==="ping")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{}});
-  if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.anonymous?publicTools:[...authenticatedTools,...(client.admin?adminTools:[]),...publicTools]}});
+  if(m.method==="tools/list"){
+    const deviceTools=client.anonymous
+      ? [...publicTools,...authenticatedTools.filter(tool=>operations.has(tool.name))]
+      : [...authenticatedTools,...(client.admin?adminTools:[]),...publicTools];
+    return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:deviceTools}});
+  }
   if(m.method==="tools/call"){
     const name=m.params&&m.params.name,args=m.params&&m.params.arguments||{};
     try{const result=await toolCall(name,args,client);return send(res,200,{jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:JSON.stringify(result)}]}});}
