@@ -32,12 +32,12 @@ function validateToolArguments(name,args){
   if(typeof a.requestId!=="string"||!UUID_PATTERN.test(a.requestId))throw new Error("requestId must be a valid UUID.");
   return a;
  }
- if(name==="phone_list"||name==="phone_stat"||name==="phone_read"){
+ if(name==="phone_list"||name==="phone_stat"||name==="phone_read"||name==="phone_read_file_range"){
   keys(a,["rootId","relativePath","treeId","documentId","offset","length"]);
   const hasApp=a.rootId!==undefined||a.relativePath!==undefined,hasSaf=a.treeId!==undefined||a.documentId!==undefined;
   if(hasApp===hasSaf)throw new Error("Provide exactly one storage root or granted SAF tree.");
   if(hasApp)rootPath(a);else safTree(a,name!=="phone_list");
-  if(name==="phone_read"){
+  if(name==="phone_read"||name==="phone_read_file_range"){
    if(!Number.isSafeInteger(a.length)||a.length<1||a.length>1048576)throw new Error("length must be between 1 and 1 MiB.");
    if(a.offset!==undefined&&(!Number.isSafeInteger(a.offset)||a.offset<0))throw new Error("offset must be a non-negative safe integer.");
   }else if(a.offset!==undefined||a.length!==undefined)throw new Error("offset and length are only valid for phone_read.");
@@ -59,6 +59,25 @@ function validateToolArguments(name,args){
   if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
   for(const key of ["sourcePath","targetPath"]){const v=a[key];if(typeof v!=="string"||!v||v.length>2048||v.startsWith("/")||v.includes("\\")||v.split("/").some(x=>x===".."||x==="."))throw new Error(key+" must be a safe relative path.");}
   if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_copy_file"))throw new Error("overwrite is only supported as a boolean for phone_copy_file.");
+  return a;
+ }
+ if(name==="phone_batch_stat"){
+  keys(a,["rootId","paths"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  if(!Array.isArray(a.paths)||a.paths.length<1||a.paths.length>50)throw new Error("paths must contain 1 to 50 relative paths.");
+  for(const v of a.paths){if(typeof v!=="string"||!v||v.length>2048||v.startsWith("/")||v.includes("\\")||v.split("/").some(x=>x===".."||x==="."||x===""))throw new Error("Each path must be a safe relative path.");}
+  return a;
+ }
+ if(name==="phone_file_preview"){
+  keys(a,["rootId","relativePath"]); rootPath(a); return a;
+ }
+ if(name==="phone_folder_size"||name==="phone_generate_directory_tree"){
+  keys(a,["rootId","relativePath","maxDepth","maxEntries"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  if(a.relativePath!==undefined)rootPath(a);
+  if(a.maxDepth!==undefined&&(!Number.isSafeInteger(a.maxDepth)||a.maxDepth<0||a.maxDepth>12))throw new Error("maxDepth must be between 0 and 12.");
+  const maximum=name==="phone_folder_size"?2000:200;
+  if(a.maxEntries!==undefined&&(!Number.isSafeInteger(a.maxEntries)||a.maxEntries<1||a.maxEntries>maximum))throw new Error("maxEntries is outside the supported bound.");
   return a;
  }
  if(name==="phone_file_exists"||name==="phone_file_hash"){

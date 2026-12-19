@@ -336,6 +336,35 @@ private object DeviceOperationRunner {
         if (tool in setOf("phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list", "phone_device_info", "phone_media_list", "phone_recent_files", "phone_screen_info", "phone_system_info")) {
             return DeviceInfoOperations.execute(context, tool, args)
         }
+        if (tool == "phone_read_file_range") return readFile(context, args)
+        if (tool == "phone_file_preview") {
+            val root = resolveRoot(context, args.getString("rootId"))
+            return com.phone.storage.StorageFileOperations.execute(root, tool, args)
+        }
+        if (tool == "phone_batch_stat") {
+            val root = resolveRoot(context, args.getString("rootId"))
+            val discovery = StorageDiscovery(context)
+            val results = JSONArray()
+            val paths = args.getJSONArray("paths")
+            for (index in 0 until paths.length()) {
+                val path = paths.getString(index)
+                try {
+                    val metadata = discovery.statAppFile(root, path)
+                    results.put(JSONObject().put("path", path).put("success", true)
+                        .put("name", metadata.name).put("isDirectory", metadata.isDirectory)
+                        .put("sizeBytes", metadata.sizeBytes ?: JSONObject.NULL)
+                        .put("modifiedAtMillis", metadata.modifiedAtMillis ?: JSONObject.NULL)
+                        .put("mimeType", metadata.mimeType ?: JSONObject.NULL))
+                } catch (_: Exception) {
+                    results.put(JSONObject().put("path", path).put("success", false).put("error", "Unable to read metadata for this path."))
+                }
+            }
+            return JSONObject().put("results", results).put("count", results.length())
+        }
+        if (tool == "phone_folder_size" || tool == "phone_generate_directory_tree") {
+            val root = resolveRoot(context, args.getString("rootId"))
+            return com.phone.storage.StorageDirectoryOperations.execute(root, tool, args)
+        }
         if (tool in setOf("phone_file_exists", "phone_file_hash", "phone_compare_files", "phone_edit_file", "phone_replace_text", "phone_insert_text")) {
             val root = resolveRoot(context, args.getString("rootId"))
             return com.phone.storage.StorageFileOperations.execute(root, tool, args)

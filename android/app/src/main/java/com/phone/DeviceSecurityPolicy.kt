@@ -12,7 +12,9 @@ internal object DeviceSecurityPolicy {
         "phone_screen_info", "phone_system_info",
         "phone_write_file", "phone_append_file", "phone_create_directory", "phone_copy_file", "phone_rename_file",
         "phone_file_exists", "phone_file_hash", "phone_compare_files",
-        "phone_edit_file", "phone_replace_text", "phone_insert_text"
+        "phone_edit_file", "phone_replace_text", "phone_insert_text",
+        "phone_read_file_range", "phone_batch_stat", "phone_file_preview",
+        "phone_folder_size", "phone_generate_directory_tree"
     )
 
     fun requiresApproval(fullAccessEnabled: Boolean, authenticatedProvider: Boolean): Boolean =

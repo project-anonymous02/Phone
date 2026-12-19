@@ -69,3 +69,19 @@ test("validates bounded UTF-8 edit tools",()=>{
  assert.throws(()=>validateToolArguments("phone_replace_text",{rootId:"shared_storage",relativePath:"a",find:"",replacement:"x"}));
  assert.throws(()=>validateToolArguments("phone_insert_text",{rootId:"shared_storage",relativePath:"a",offset:-1,text:"x"}));
 });
+
+
+test("validates bounded range reads and batch stat",()=>{
+ assert.deepEqual(validateToolArguments("phone_read_file_range",{rootId:"shared_storage",relativePath:"Download/a.txt",offset:5,length:10}),{rootId:"shared_storage",relativePath:"Download/a.txt",offset:5,length:10});
+ assert.deepEqual(validateToolArguments("phone_batch_stat",{rootId:"shared_storage",paths:["Download/a.txt","Download/b.txt"]}),{rootId:"shared_storage",paths:["Download/a.txt","Download/b.txt"]});
+ assert.throws(()=>validateToolArguments("phone_batch_stat",{rootId:"shared_storage",paths:["../secret"]}));
+ assert.throws(()=>validateToolArguments("phone_batch_stat",{rootId:"shared_storage",paths:Array(51).fill("a")}));
+});
+
+test("validates bounded file preview and directory scans",()=>{
+ assert.deepEqual(validateToolArguments("phone_file_preview",{rootId:"shared_storage",relativePath:"Download/a.txt"}),{rootId:"shared_storage",relativePath:"Download/a.txt"});
+ assert.deepEqual(validateToolArguments("phone_folder_size",{rootId:"shared_storage",maxDepth:12,maxEntries:2000}),{rootId:"shared_storage",maxDepth:12,maxEntries:2000});
+ assert.deepEqual(validateToolArguments("phone_generate_directory_tree",{rootId:"shared_storage",maxDepth:5,maxEntries:200}),{rootId:"shared_storage",maxDepth:5,maxEntries:200});
+ assert.throws(()=>validateToolArguments("phone_folder_size",{rootId:"shared_storage",maxEntries:2001}));
+ assert.throws(()=>validateToolArguments("phone_generate_directory_tree",{rootId:"shared_storage",maxEntries:201}));
+});

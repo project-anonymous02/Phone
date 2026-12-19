@@ -18,6 +18,7 @@ object StorageFileOperations {
 
     fun execute(root: StorageRoot, tool: String, args: JSONObject): JSONObject {
         return when (tool) {
+            "phone_file_preview" -> preview(root, args)
             "phone_file_exists" -> {
                 val file = resolve(root, args.getString("relativePath"))
                 JSONObject().put("exists", file.exists()).put("isDirectory", file.isDirectory)
@@ -51,6 +52,21 @@ object StorageFileOperations {
             "phone_insert_text" -> insertText(root, args)
             else -> throw IllegalArgumentException("Unsupported file operation.")
         }
+    }
+
+    private fun preview(root: StorageRoot, args: JSONObject): JSONObject {
+        val file = resolve(root, args.getString("relativePath"))
+        require(file.isFile && file.canRead()) { "Preview target must be an existing readable file." }
+        require(file.length() <= MAX_FILE_BYTES) { "Preview target exceeds 1 MiB." }
+        val bytes = FileInputStream(file).use { input ->
+            val buffer = ByteArray(8 * 1024)
+            val count = input.read(buffer).coerceAtLeast(0)
+            buffer.copyOf(count)
+        }
+        require(bytes.none { it == 0.toByte() }) { "Binary files cannot be previewed as text." }
+        val preview = String(bytes, StandardCharsets.UTF_8)
+        return JSONObject().put("preview", preview).put("encoding", "UTF-8")
+            .put("truncated", file.length() > bytes.size).put("sizeBytes", file.length())
     }
 
     private fun replaceText(root: StorageRoot, args: JSONObject): JSONObject {
