@@ -172,12 +172,17 @@ async function toolCall(name,args,client) {
   const devices=await sql`SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1`;
   if(!devices.length)throw new Error("No phone paired. Call phone_create_pairing_code with the admin credential first.");
   const id=randomUUID(),expiry=new Date(Date.now()+600000),deviceId=devices[0].device_id;
-  await sql`INSERT INTO phone_bridge.requests(id,device_id,client_id,tool_name,arguments,state,approval_required,expires_at)
-    VALUES(${id},${deviceId},${client.id},${name},${sql.json(a)},'queued',true,${expiry})`;
-  await sql`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
-    VALUES(${deviceId},${client.id},'mcp',${name},${id},'queued')`;
-  return {requestId:id,state:"queued",approvalRequired:true,provider:client.name,
-    expiresAt:expiry.toISOString(),message:"Queued. Phone must receive and approve this operation. Check phone_request_status."};
+  const created=await sql.begin(async tx=>{
+    const rows=await tx`INSERT INTO phone_bridge.requests(id,device_id,client_id,tool_name,arguments,state,approval_required,expires_at)
+      VALUES(${id},${deviceId},${client.id},${name},${tx.json(a)},'queued',true,${expiry})
+      RETURNING approval_required`;
+    await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
+      VALUES(${deviceId},${client.id},'mcp',${name},${id},'queued')`;
+    return rows[0];
+  });
+  const approvalRequired=Boolean(created.approval_required);
+  return {requestId:id,state:"queued",approvalRequired,provider:client.name,
+    expiresAt:expiry.toISOString(),message:approvalRequired?"Queued. Phone must receive and approve this operation. Check phone_request_status.":"Queued. Full Access is enabled; the paired phone will execute this operation automatically. Check phone_request_status."};
 }
 module.exports = async function handler(req,res) {
   if(req.method!=="POST"){res.setHeader("allow","POST");return send(res,405,{error:"Method not allowed"});}

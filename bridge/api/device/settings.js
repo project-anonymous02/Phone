@@ -35,16 +35,19 @@ module.exports=async function(req,res){
       return send(res,401,{error:"Unauthorized"});
     }
 
-    const updated=await sql`UPDATE phone_bridge.devices
-      SET full_access_enabled=${body.fullAccessEnabled}
-      WHERE device_id=${deviceId} AND enabled=true
-      RETURNING full_access_enabled`;
-    if(!updated.length)return send(res,404,{error:"Paired device not found"});
-
-    await sql`INSERT INTO phone_bridge.audit_log(device_id,actor,action,outcome,metadata)
-      VALUES(${deviceId},'phone','full_access_update',
-        ${body.fullAccessEnabled?"enabled":"disabled"},
-        ${sql.json({source:"android_device_settings"})})`;
+    const updated=await sql.begin(async tx=>{
+      const rows=await tx`UPDATE phone_bridge.devices
+        SET full_access_enabled=${body.fullAccessEnabled}
+        WHERE device_id=${deviceId} AND enabled=true
+        RETURNING full_access_enabled`;
+      if(!rows.length)return null;
+      await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,outcome,metadata)
+        VALUES(${deviceId},'phone','full_access_update',
+          ${body.fullAccessEnabled?"enabled":"disabled"},
+          ${tx.json({source:"android_device_settings"})})`;
+      return rows[0];
+    });
+    if(!updated)return send(res,404,{error:"Paired device not found"});
 
     return send(res,200,{
       updated:true,

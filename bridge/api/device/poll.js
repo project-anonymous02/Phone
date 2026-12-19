@@ -10,6 +10,15 @@ module.exports=async function(req,res){
     const sql=getDb(),d=await sql`SELECT token_hash,full_access_enabled FROM phone_bridge.devices WHERE device_id=${id} AND enabled=true LIMIT 1`;
     if(!d.length||!constantTimeEqual(d[0].token_hash,sha256(token)))return send(res,401,{error:"Unauthorized"});
     const job=await sql.begin(async tx=>{
+      const policyRows=await tx`SELECT full_access_enabled FROM phone_bridge.devices
+        WHERE device_id=${id} AND enabled=true FOR UPDATE`;
+      if(!policyRows.length)throw new Error("Paired device is no longer enabled");
+      const fullAccessEnabled=Boolean(policyRows[0].full_access_enabled);
+      // Reconcile any non-terminal request before delivery. This is a defensive
+      // repair for old rows and for requests reclaimed after a lease timeout.
+      await tx`UPDATE phone_bridge.requests SET approval_required=${!fullAccessEnabled}
+        WHERE device_id=${id} AND state IN ('queued','delivered','awaiting_approval')
+          AND approval_required IS DISTINCT FROM ${!fullAccessEnabled}`;
       const expired=await tx`UPDATE phone_bridge.requests
         SET state='expired',lease_expires_at=NULL,error_message='Request expired before completion',completed_at=now()
         WHERE device_id=${id} AND state IN ('queued','delivered','awaiting_approval','executing')

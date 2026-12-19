@@ -9,4 +9,11 @@ function isTerminalResultState(value) {
   return RESULT_STATES.has(value);
 }
 
-module.exports = { isAcknowledgementState, isTerminalResultState };
+// A delivered job may start without a user decision only when the server's
+// current policy explicitly says approval is not required. A job that reached
+// awaiting_approval can start only after the device user approved it.
+function canStartExecution(state, approvalRequired) {
+  return state === "awaiting_approval" || (state === "delivered" && approvalRequired === false);
+}
+
+module.exports = { isAcknowledgementState, isTerminalResultState, canStartExecution };
