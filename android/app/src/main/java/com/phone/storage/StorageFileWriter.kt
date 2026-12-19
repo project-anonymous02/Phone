@@ -48,6 +48,9 @@ class StorageFileWriter {
         return atomicReplace(target, overwrite) { out -> FileInputStream(source).use { copyBounded(it, out, MAX_FILE_BYTES.toLong()) } }
     }
 
+    fun move(root: StorageRoot, sourcePath: String, targetPath: String): File =
+        rename(root, sourcePath, targetPath)
+
     fun rename(root: StorageRoot, sourcePath: String, targetPath: String): File {
         val source = resolve(root, sourcePath)
         val target = resolve(root, targetPath)

@@ -115,3 +115,20 @@ test("validates Android diagnostics and bounded directory snapshots",()=>{
  assert.deepEqual(validateToolArguments("phone_directory_changes",{rootId:"shared_storage",maxDepth:8,maxEntries:500}),{rootId:"shared_storage",maxDepth:8,maxEntries:500});
  assert.throws(()=>validateToolArguments("phone_directory_changes",{rootId:"shared_storage",maxEntries:501}));
 });
+
+
+test("validates one-level sequential batches and rejects nested/server-only tools",()=>{
+ assert.deepEqual(validateToolArguments("phone_multi_execution",{operations:[{tool:"phone_status",arguments:{}},{tool:"phone_battery",arguments:{}}]}),{operations:[{tool:"phone_status",arguments:{}},{tool:"phone_battery",arguments:{}}]});
+ assert.deepEqual(validateToolArguments("phone_multi_execution",{operations:[{tool:"phone_write_file",arguments:{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ=="}}],stopOnError:true}),{operations:[{tool:"phone_write_file",arguments:{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ=="}}],stopOnError:true});
+ assert.throws(()=>validateToolArguments("phone_multi_execution",{operations:[{tool:"phone_multi_execution",arguments:{operations:[]}}]}));
+ assert.throws(()=>validateToolArguments("phone_multi_execution",{operations:[{tool:"phone_get_logs",arguments:{}}]}));
+ assert.throws(()=>validateToolArguments("phone_multi_execution",{operations:Array(6).fill({tool:"phone_status",arguments:{}})}));
+ assert.throws(()=>validateToolArguments("phone_multi_execution",{operations:[{tool:"phone_battery",arguments:{unexpected:true}}]}));
+});
+
+
+test("validates same-root move without overwrite controls",()=>{
+ assert.deepEqual(validateToolArguments("phone_move_file",{rootId:"shared_storage",sourcePath:"Download/a.txt",targetPath:"Documents/a.txt"}),{rootId:"shared_storage",sourcePath:"Download/a.txt",targetPath:"Documents/a.txt"});
+ assert.throws(()=>validateToolArguments("phone_move_file",{rootId:"shared_storage",sourcePath:"../a.txt",targetPath:"Documents/a.txt"}));
+ assert.throws(()=>validateToolArguments("phone_move_file",{rootId:"shared_storage",sourcePath:"Download/a.txt",targetPath:"Documents/a.txt",overwrite:true}));
+});

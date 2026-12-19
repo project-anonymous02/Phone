@@ -333,6 +333,45 @@ private object DeviceOperationRunner {
             throw IllegalArgumentException("This operation is not supported by the installed app.")
         }
         val args = job.optJSONObject("arguments") ?: JSONObject()
+        if (tool == "phone_multi_execution") {
+            val operations = args.getJSONArray("operations")
+            require(operations.length() in 1..5) { "A batch must contain 1 to 5 operations." }
+            val stopOnError = args.optBoolean("stopOnError", true)
+            val results = JSONArray()
+            var completed = 0
+            var failed = false
+            var resultLimitReached = false
+            var totalResultBytes = 0L
+            for (index in 0 until operations.length()) {
+                val item = operations.getJSONObject(index)
+                val childTool = item.getString("tool")
+                require(childTool != "phone_multi_execution") { "Nested batches are not supported." }
+                val childArgs = item.optJSONObject("arguments") ?: JSONObject()
+                try {
+                    val childResult = execute(context, JSONObject().put("tool_name", childTool).put("arguments", childArgs))
+                    val resultBytes = childResult.toString().toByteArray(Charsets.UTF_8).size.toLong()
+                    if (totalResultBytes + resultBytes > 1_200_000L) {
+                        completed++
+                        resultLimitReached = true
+                        results.put(JSONObject().put("tool", childTool).put("success", true)
+                            .put("resultOmitted", true).put("resultSizeBytes", resultBytes)
+                            .put("message", "Operation completed, but its result exceeded the batch response budget; remaining operations were not run."))
+                        break
+                    }
+                    totalResultBytes += resultBytes
+                    results.put(JSONObject().put("tool", childTool).put("success", true).put("result", childResult))
+                    completed++
+                } catch (error: Exception) {
+                    failed = true
+                    results.put(JSONObject().put("tool", childTool).put("success", false)
+                        .put("error", error.message ?: "Operation failed."))
+                    if (stopOnError) break
+                }
+            }
+            return JSONObject().put("success", !failed).put("resultLimitReached", resultLimitReached)
+                .put("completedOperations", completed).put("requestedOperations", operations.length())
+                .put("results", results)
+        }
         if (tool in setOf("phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list", "phone_device_info", "phone_media_list", "phone_recent_files", "phone_screen_info", "phone_system_info")) {
             return DeviceInfoOperations.execute(context, tool, args)
         }
@@ -377,7 +416,7 @@ private object DeviceOperationRunner {
             val root = resolveRoot(context, args.getString("rootId"))
             return com.phone.storage.StorageFileOperations.execute(root, tool, args)
         }
-        if (tool in setOf("phone_write_file", "phone_append_file", "phone_create_directory", "phone_copy_file", "phone_rename_file")) {
+        if (tool in setOf("phone_write_file", "phone_append_file", "phone_create_directory", "phone_copy_file", "phone_rename_file", "phone_move_file")) {
             val root = resolveRoot(context, args.getString("rootId"))
             val writer = com.phone.storage.StorageFileWriter()
             val file = when (tool) {
@@ -385,6 +424,7 @@ private object DeviceOperationRunner {
                 "phone_append_file" -> writer.append(root, args.getString("relativePath"), args.getString("contentBase64"))
                 "phone_create_directory" -> writer.createDirectory(root, args.getString("relativePath"))
                 "phone_copy_file" -> writer.copy(root, args.getString("sourcePath"), args.getString("targetPath"), args.optBoolean("overwrite", false))
+                "phone_move_file" -> writer.move(root, args.getString("sourcePath"), args.getString("targetPath"))
                 else -> writer.rename(root, args.getString("sourcePath"), args.getString("targetPath"))
             }
             return JSONObject().put("success", true).put("path", file.relativeTo(java.io.File(root.location)).invariantSeparatorsPath)

@@ -8,6 +8,16 @@ function rootPath(value){
  if(typeof value.relativePath!=="string"||value.relativePath.length>2048)throw new Error("relativePath must be a string up to 2048 characters.");
  if(value.relativePath.startsWith("/")||value.relativePath.includes("\\")||value.relativePath.split("/").some(part=>part===".."||part==="."))throw new Error("relativePath must remain relative to the selected root.");
 }
+const BATCHABLE_DEVICE_TOOLS = new Set([
+ "phone_status","phone_list","phone_search","phone_stat","phone_read",
+ "phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info",
+ "phone_media_list","phone_recent_files","phone_screen_info","phone_system_info",
+ "phone_write_file","phone_append_file","phone_create_directory","phone_copy_file","phone_rename_file","phone_move_file",
+ "phone_file_exists","phone_file_hash","phone_compare_files","phone_edit_file","phone_replace_text","phone_insert_text",
+ "phone_read_file_range","phone_batch_stat","phone_file_preview","phone_folder_size","phone_generate_directory_tree",
+ "phone_validate_json","phone_patch_json","phone_compress_files","phone_extract_archive",
+ "phone_get_permissions","phone_connection_info","phone_performance_info","phone_directory_changes"
+]);
 function safeRelativePath(value,label){
  if(typeof value!=="string"||!value||value.length>2048||value.startsWith("/")||value.includes("\\")||value.split("/").some(x=>x===""||x==="."||x===".."))throw new Error(label+" must be a safe relative path.");
  return value;
@@ -58,11 +68,24 @@ function validateToolArguments(name,args){
   if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_write_file"))throw new Error("overwrite is only supported as a boolean for phone_write_file.");
   return a;
  }
- if(name==="phone_copy_file"||name==="phone_rename_file"){
+ if(name==="phone_copy_file"||name==="phone_rename_file"||name==="phone_move_file"){
   keys(a,["rootId","sourcePath","targetPath","overwrite"]);
   if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
   for(const key of ["sourcePath","targetPath"]){const v=a[key];if(typeof v!=="string"||!v||v.length>2048||v.startsWith("/")||v.includes("\\")||v.split("/").some(x=>x===".."||x==="."))throw new Error(key+" must be a safe relative path.");}
   if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_copy_file"))throw new Error("overwrite is only supported as a boolean for phone_copy_file.");
+  return a;
+ }
+ if(name==="phone_multi_execution"){
+  keys(a,["operations","stopOnError"]);
+  if(!Array.isArray(a.operations)||a.operations.length<1||a.operations.length>5)throw new Error("operations must contain 1 to 5 items.");
+  if(a.stopOnError!==undefined&&typeof a.stopOnError!=="boolean")throw new Error("stopOnError must be a boolean.");
+  for(const item of a.operations){
+   if(!item||typeof item!=="object"||Array.isArray(item))throw new Error("Each batch item must be an object.");
+   keys(item,["tool","arguments"]);
+   if(typeof item.tool!=="string"||!BATCHABLE_DEVICE_TOOLS.has(item.tool))throw new Error("Batch contains an unsupported or server-only tool.");
+   if(!item.arguments||typeof item.arguments!=="object"||Array.isArray(item.arguments))throw new Error("Each batch item requires an arguments object.");
+   validateToolArguments(item.tool,item.arguments);
+  }
   return a;
  }
  if(name==="phone_get_logs"||name==="phone_get_pending_requests"){

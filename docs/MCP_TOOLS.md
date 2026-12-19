@@ -10,10 +10,11 @@
 - `phone_storage_info`, `phone_battery`, `phone_network_info`, `phone_app_list`, `phone_device_info`, `phone_media_list`, `phone_recent_files`, `phone_screen_info`, `phone_system_info`, `phone_get_permissions`, `phone_connection_info`, `phone_performance_info` — bounded device, permission, connection, and system metadata.
 - `phone_directory_changes` — compare bounded metadata snapshots between calls; it is not a real-time filesystem watcher.
 - `phone_get_logs` and `phone_get_pending_requests` — authenticated-provider scoped server diagnostics; providers see only their own rows, admins see all, anonymous clients are denied.
+- `phone_multi_execution` — sequential batches of 1-5 device operations under one approval, no nesting, stop-on-error by default, 1.2 MB aggregate result cap.
 - `phone_file_exists`, `phone_file_hash`, `phone_compare_files`, `phone_file_preview`, `phone_folder_size`, `phone_generate_directory_tree` — bounded existence, SHA-256, byte comparison, text preview, folder-size, and tree operations.
 - `phone_read_file_range` — bounded offset/length reads (the existing `phone_read` already supports the same range parameters).
 - `phone_batch_stat` — metadata for up to 50 paths in one approved filesystem root.
-- `phone_write_file`, `phone_append_file`, `phone_create_directory`, `phone_copy_file`, `phone_rename_file`, `phone_edit_file`, `phone_replace_text`, `phone_insert_text`, `phone_patch_json`, `phone_compress_files`, `phone_extract_archive` — bounded file mutations and ZIP operations within an approved app-accessible root. Mutations are exposed only to authenticated MCP clients; writes are limited to 1 MiB and never provide delete, shell, root, or cross-app private-storage access.
+- `phone_write_file`, `phone_append_file`, `phone_create_directory`, `phone_copy_file`, `phone_move_file`, `phone_rename_file`, `phone_edit_file`, `phone_replace_text`, `phone_insert_text`, `phone_patch_json`, `phone_compress_files`, `phone_extract_archive` — bounded file mutations and ZIP operations within an approved app-accessible root. Mutations are exposed only to authenticated MCP clients; writes are limited to 1 MiB and never provide delete, shell, root, or cross-app private-storage access.
 - `phone_request_status` — check a request created by the same provider credential (admin credentials can inspect all requests).
 
 ## Admin-only credential tools
@@ -55,7 +56,7 @@ The paired phone calls an authenticated device log endpoint and displays the lat
 
 ## Not yet implemented
 
-- Multi-operation batching (`phone_multi_execution`).
+- No additional tools in the agreed 37-tool scope remain unimplemented.
 - File writes through SAF document providers; current mutation and ZIP support is limited to filesystem-backed approved roots.
 - Recoverable delete.
 - FCM push wake-up or a foreground service for real-time delivery.
