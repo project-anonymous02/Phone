@@ -65,7 +65,7 @@ internal fun FilePreviewDialog(
                     }
                 }
                 else -> Text(
-                    "Binary file · ${bytes.size} bytes loaded" +
+                    "Binary file · ${result.bytes.size} bytes loaded" +
                         (result.sizeBytes?.let { " · ${it} bytes total" } ?: "") +
                         "\nBinary content is not rendered in the text preview."
                 )
