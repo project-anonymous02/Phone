@@ -6,7 +6,10 @@ internal object DeviceSecurityPolicy {
         "phone_list",
         "phone_search",
         "phone_stat",
-        "phone_read"
+        "phone_read",
+        "phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list",
+        "phone_device_info", "phone_media_list", "phone_recent_files",
+        "phone_screen_info", "phone_system_info"
     )
 
     fun requiresApproval(fullAccessEnabled: Boolean): Boolean = !fullAccessEnabled

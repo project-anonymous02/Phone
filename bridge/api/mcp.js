@@ -10,6 +10,15 @@ const publicTools = [
   { name:"phone_search", description:"Search file names inside an approved root or granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},treeId:{type:"string"},query:{type:"string",minLength:1,maxLength:128},maxDepth:{type:"integer",minimum:0,maximum:12},maxResults:{type:"integer",minimum:1,maximum:200}},required:["query"],additionalProperties:false} },
   { name:"phone_stat", description:"Read metadata for an item inside an approved root or granted SAF tree.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},treeId:{type:"string"},documentId:{type:"string"}},additionalProperties:false} },
   { name:"phone_read", description:"Read at most 1 MiB from a file in an approved root or granted SAF tree. The returned bytes are Base64 encoded.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},treeId:{type:"string"},documentId:{type:"string"},offset:{type:"integer",minimum:0},length:{type:"integer",minimum:1,maximum:1048576}},required:["length"],additionalProperties:false} },
+  { name:"phone_storage_info", description:"Return storage roots and available/total capacity visible to Phone.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_battery", description:"Return battery level, charging state, and temperature metadata.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_network_info", description:"Return active network connectivity and transport types without credentials or SSIDs.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_app_list", description:"List a bounded set of installed apps visible under Android package-visibility rules.", inputSchema:{type:"object",properties:{limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false} },
+  { name:"phone_device_info", description:"Return device model, manufacturer, Android release, SDK, and security patch metadata.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_media_list", description:"List recent indexed media metadata for one media type. Requires the relevant Android media permission.", inputSchema:{type:"object",properties:{mediaType:{type:"string",enum:["image","video","audio"]},limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false} },
+  { name:"phone_recent_files", description:"List recent indexed media/file metadata visible through MediaStore. Results are permission- and index-limited.", inputSchema:{type:"object",properties:{limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false} },
+  { name:"phone_screen_info", description:"Return display dimensions and density metadata.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_system_info", description:"Return uptime, approximate memory availability, locale, and time zone.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_request_status", description:"Check the state/result of a request created with this MCP client credential.", inputSchema:{type:"object",properties:{requestId:{type:"string",minLength:36,maxLength:36}},required:["requestId"],additionalProperties:false} }
 ];
 const adminTools = [
@@ -17,7 +26,7 @@ const adminTools = [
   { name:"phone_list_mcp_clients", description:"List provider credentials without exposing token values. Admin credential required.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_revoke_mcp_client", description:"Revoke a provider credential by clientId. Admin credential required.", inputSchema:{type:"object",properties:{clientId:{type:"string",minLength:36,maxLength:36}},required:["clientId"],additionalProperties:false} }
 ];
-const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read"]);
+const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read","phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info","phone_media_list","phone_recent_files","phone_screen_info","phone_system_info"]);
 function send(res,status,body) { res.statusCode=status; res.setHeader("content-type","application/json; charset=utf-8"); res.setHeader("cache-control","no-store"); res.end(JSON.stringify(body)); }
 function rpcError(id,code,message) { return {jsonrpc:"2.0",id:id??null,error:{code,message}}; }
 async function authenticateMcp(req) {

@@ -43,6 +43,15 @@ function validateToolArguments(name,args){
   }else if(a.offset!==undefined||a.length!==undefined)throw new Error("offset and length are only valid for phone_read.");
   return a;
  }
+ const noArgDeviceTools=new Set(["phone_storage_info","phone_battery","phone_network_info","phone_device_info","phone_screen_info","phone_system_info"]);
+ if(noArgDeviceTools.has(name)){keys(a,[]);return a;}
+ if(name==="phone_app_list"||name==="phone_recent_files"){
+  keys(a,["limit"]); if(a.limit!==undefined&&(!Number.isSafeInteger(a.limit)||a.limit<1||a.limit>100))throw new Error("limit must be between 1 and 100."); return a;
+ }
+ if(name==="phone_media_list"){
+  keys(a,["mediaType","limit"]); if(a.mediaType!==undefined&&!['image','video','audio'].includes(a.mediaType))throw new Error("mediaType must be image, video, or audio.");
+  if(a.limit!==undefined&&(!Number.isSafeInteger(a.limit)||a.limit<1||a.limit>100))throw new Error("limit must be between 1 and 100."); return a;
+ }
  if(name==="phone_search"){
   keys(a,["rootId","treeId","query","maxDepth","maxResults"]);
   const hasRoot=a.rootId!==undefined,hasTree=a.treeId!==undefined;

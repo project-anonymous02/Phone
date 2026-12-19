@@ -19,3 +19,19 @@ test("validates provider credential administration arguments",()=>{
  assert.throws(()=>validateToolArguments("phone_create_mcp_client",{name:" "}));
  assert.throws(()=>validateToolArguments("phone_revoke_mcp_client",{clientId:"bad"}));
 });
+
+
+test("validates device information tools without arguments",()=>{
+  for(const name of ["phone_storage_info","phone_battery","phone_network_info","phone_device_info","phone_screen_info","phone_system_info"]){
+    assert.deepEqual(validateToolArguments(name,{}),{});
+    assert.throws(()=>validateToolArguments(name,{extra:true}),/Unknown argument/);
+  }
+});
+
+test("bounds device list and media queries",()=>{
+  assert.deepEqual(validateToolArguments("phone_app_list",{limit:100}),{limit:100});
+  assert.deepEqual(validateToolArguments("phone_recent_files",{limit:1}),{limit:1});
+  assert.deepEqual(validateToolArguments("phone_media_list",{mediaType:"video",limit:20}),{mediaType:"video",limit:20});
+  assert.throws(()=>validateToolArguments("phone_app_list",{limit:101}),/limit/);
+  assert.throws(()=>validateToolArguments("phone_media_list",{mediaType:"document"}),/mediaType/);
+});

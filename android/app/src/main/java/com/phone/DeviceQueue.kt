@@ -331,6 +331,9 @@ private object DeviceOperationRunner {
             throw IllegalArgumentException("This operation is not supported by the installed app.")
         }
         val args = job.optJSONObject("arguments") ?: JSONObject()
+        if (tool in setOf("phone_storage_info", "phone_battery", "phone_network_info", "phone_app_list", "phone_device_info", "phone_media_list", "phone_recent_files", "phone_screen_info", "phone_system_info")) {
+            return DeviceInfoOperations.execute(context, tool, args)
+        }
         return when (tool) {
             "phone_status" -> JSONObject()
                 .put("deviceId", DeviceCredentialStore.read(context)?.deviceId)
