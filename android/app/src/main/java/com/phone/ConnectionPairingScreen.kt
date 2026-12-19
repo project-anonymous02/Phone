@@ -40,11 +40,11 @@ private const val MCP_ENDPOINT = "https://phone-bridge-anonymousssssss.vercel.ap
 internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange: (ConnectionSection) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val displayedMcpEndpoint = if (paired && code.length == 20) "$MCP_ENDPOINT?pairing_code=$code" else MCP_ENDPOINT
     var code by rememberSaveable { mutableStateOf("") }
     var paired by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    val displayedMcpEndpoint = if (paired && code.length == 20) "$MCP_ENDPOINT?pairing_code=$code" else MCP_ENDPOINT
 
     LaunchedEffect(Unit) {
         val credentials = withContext(Dispatchers.IO) { DeviceCredentialStore.read(context) }
