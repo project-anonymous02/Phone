@@ -10,12 +10,16 @@ module.exports=async function(req,res){
   try{
     const sql=getDb();
     const ok=await sql.begin(async tx=>{
+      await tx`SELECT pg_advisory_xact_lock(73194121)`;
       const rows=await tx`SELECT id FROM phone_bridge.pairing_codes WHERE code_hash=${sha256(code.toUpperCase())} AND consumed_at IS NULL AND expires_at>now() FOR UPDATE`;
       if(!rows.length)return false;
+      const active=await tx`SELECT device_id FROM phone_bridge.devices
+        WHERE enabled=true AND device_id<>${deviceId} LIMIT 1`;
+      if(active.length)return false;
       await tx`UPDATE phone_bridge.pairing_codes SET consumed_at=now() WHERE id=${rows[0].id}`;
-      await tx`INSERT INTO phone_bridge.devices(device_id,token_hash,enabled,paired_at,last_seen_at)
-        VALUES(${deviceId},${sha256(deviceToken)},true,now(),now())
-        ON CONFLICT(device_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,enabled=true,paired_at=now(),last_seen_at=now()`;
+      await tx`INSERT INTO phone_bridge.devices(device_id,token_hash,mcp_secret_hash,enabled,paired_at,last_seen_at)
+        VALUES(${deviceId},${sha256(deviceToken)},${sha256(code.toUpperCase())},true,now(),now())
+        ON CONFLICT(device_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,mcp_secret_hash=EXCLUDED.mcp_secret_hash,enabled=true,paired_at=now(),last_seen_at=now()`;
       await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,outcome) VALUES(${deviceId},'phone','pair','success')`;
       return true;
     });

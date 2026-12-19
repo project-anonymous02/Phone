@@ -40,13 +40,16 @@ private const val MCP_ENDPOINT = "https://phone-bridge-anonymousssssss.vercel.ap
 internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange: (ConnectionSection) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val displayedMcpEndpoint = if (paired && code.length == 20) "$MCP_ENDPOINT?pairing_code=$code" else MCP_ENDPOINT
     var code by rememberSaveable { mutableStateOf("") }
     var paired by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        paired = withContext(Dispatchers.IO) { DeviceCredentialStore.read(context) != null }
+        val credentials = withContext(Dispatchers.IO) { DeviceCredentialStore.read(context) }
+        paired = credentials != null
+        code = credentials?.mcpPairingCode.orEmpty()
         if (paired) DeviceQueueScheduler.schedule(context)
     }
 
@@ -77,7 +80,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                             Text("3. Salin kode 20 karakter hexadecimal yang dikembalikan. Kode hanya berlaku 5 menit dan hanya bisa dipakai sekali.")
                             Text("4. Tempel kode ke kolom di bawah tanpa spasi, lalu tekan Pair device.")
                             Text("5. Jika berhasil, status berubah menjadi Paired dan inbox persetujuan akan muncul.")
-                            Text("Keamanan: MCP tanpa login bisa dipanggil siapa pun yang mengetahui URL. Jangan setujui permintaan yang tidak lu kenal. Jika ditolak, data file tidak dikirim.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            Text("Pairing code menjadi kunci akses MCP setelah perangkat dipasangkan. Simpan URL MCP lengkap sebagai rahasia; siapa pun yang mendapat URL lengkap dapat mengakses perangkat.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                             Text(
                                 "MCP bisa disambungkan dengan Authentication: None. Permintaan baca file tetap harus disetujui langsung dari HP.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -99,7 +102,6 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                                         try {
                                             withContext(Dispatchers.IO) { PairingClient.pair(context, code) }
                                             paired = true
-                                            code = ""
                                             message = "Device paired successfully."
                                         } catch (e: Exception) {
                                             message = e.message ?: "Pairing failed."
@@ -115,6 +117,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                                 scope.launch {
                                     withContext(Dispatchers.IO) { DeviceCredentialStore.clear(context) }
                                     DeviceQueueScheduler.cancel(context)
+                                    code = ""
                                     paired = false
                                     message = "Device credentials cleared from this phone."
                                 }
@@ -135,14 +138,15 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Streamable HTTP endpoint")
-                        Text(MCP_ENDPOINT, fontFamily = FontFamily.Monospace)
+                        Text(displayedMcpEndpoint, fontFamily = FontFamily.Monospace)
                         Button(onClick = {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("Phone MCP endpoint", MCP_ENDPOINT))
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Phone MCP endpoint", displayedMcpEndpoint))
                             Toast.makeText(context, "MCP URL disalin", Toast.LENGTH_SHORT).show()
                         }) { Text("Salin MCP URL") }
                         Text(
-                            "Masukkan URL ini sebagai server MCP Streamable HTTP dan pilih Authentication: None. Device token dibuat otomatis saat pairing dan hanya dipakai oleh HP untuk berkomunikasi dengan bridge. Semua operasi baca file tetap meminta persetujuan di HP.",
+                            if (paired && code.length == 20) "URL ini sudah berisi pairing code. Masukkan sebagai server MCP Streamable HTTP dan pilih Authentication: None. Device token internal tetap hanya dipakai HP untuk komunikasi dengan bridge."
+                            else "Hubungkan URL dasar ini terlebih dahulu, jalankan phone_create_pairing_code, masukkan kode ke Phone, lalu salin URL lengkap di sini setelah pairing. Di ChatGPT pilih Authentication: None.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

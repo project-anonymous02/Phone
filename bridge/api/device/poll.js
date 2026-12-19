@@ -30,7 +30,7 @@ module.exports=async function(req,res){
       for(const row of reclaimed) await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
         VALUES(${id},${row.client_id},'system','lease_reclaim',${row.id},'queued')`;
 
-      const rows=await tx`SELECT id,client_id,tool_name,arguments,approval_required,created_at,expires_at,
+      const rows=await tx`SELECT id,client_id,authenticated_provider,tool_name,arguments,approval_required,created_at,expires_at,
           delivery_attempts,max_delivery_attempts
         FROM phone_bridge.requests WHERE device_id=${id} AND state='queued' AND expires_at>now()
         ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`;
@@ -39,7 +39,7 @@ module.exports=async function(req,res){
         SET state='delivered',lease_expires_at=now()+(${LEASE_SECONDS} * interval '1 second'),
             delivery_attempts=delivery_attempts+1
         WHERE id=${rows[0].id} AND state='queued'
-        RETURNING id,client_id,tool_name,arguments,approval_required,created_at,expires_at,
+        RETURNING id,client_id,authenticated_provider,tool_name,arguments,approval_required,created_at,expires_at,
           delivery_attempts,max_delivery_attempts,lease_expires_at`;
       if(!claimed.length)return null;
       await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome,metadata)
@@ -49,8 +49,8 @@ module.exports=async function(req,res){
     });
     await sql`UPDATE phone_bridge.devices SET last_seen_at=now() WHERE device_id=${id}`;
     if(!job)return send(res,200,{job:null});
-    const {client_id,...safeJob}=job;
-    safeJob.authenticatedProvider=client_id!==null;
+    const {client_id,authenticated_provider,...safeJob}=job;
+    safeJob.authenticatedProvider=authenticated_provider===true;
     return send(res,200,{job:safeJob});
   }catch{return send(res,503,{error:"Queue unavailable"});}
 };

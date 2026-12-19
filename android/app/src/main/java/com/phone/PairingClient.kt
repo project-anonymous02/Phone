@@ -40,7 +40,7 @@ internal object PairingClient {
             }
             val response = connection.inputStream.bufferedReader().use { it.readText() }
             check(JSONObject(response).optBoolean("paired", false)) { "Server did not confirm pairing." }
-            DeviceCredentialStore.write(context, DeviceCredentials(deviceId, token))
+            DeviceCredentialStore.write(context, DeviceCredentials(deviceId, token, code.uppercase()))
             DeviceQueueScheduler.schedule(context)
         } finally {
             connection.disconnect()
