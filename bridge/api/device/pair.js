@@ -16,7 +16,7 @@ module.exports=async function(req,res){
       await tx`INSERT INTO phone_bridge.devices(device_id,token_hash,enabled,paired_at,last_seen_at)
         VALUES(${deviceId},${sha256(deviceToken)},true,now(),now())
         ON CONFLICT(device_id) DO UPDATE SET token_hash=EXCLUDED.token_hash,enabled=true,paired_at=now(),last_seen_at=now()`;
-      await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,outcome) VALUES(${deviceId},'device','pair','success')`;
+      await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,outcome) VALUES(${deviceId},'phone','pair','success')`;
       return true;
     });
     return ok?send(res,200,{paired:true,deviceId}):send(res,401,{error:"Pairing code invalid, expired, or already used."});
