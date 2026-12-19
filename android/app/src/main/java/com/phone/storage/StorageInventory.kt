@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -41,6 +42,9 @@ class StorageInventory(private val context: Context) {
                 if (file != null) {
                     addRoot("external_cache_$index", "External cache ${index + 1}", file)
                 }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+                addRoot("shared_storage", "All shared storage", Environment.getExternalStorageDirectory())
             }
         }
 

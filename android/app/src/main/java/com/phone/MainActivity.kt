@@ -2,6 +2,8 @@ package com.phone
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -156,21 +158,17 @@ private fun PhoneApp() {
                     error = scanError,
                     onRefresh = { scope.launch { scanStorage() } },
                     onRequestPermissions = {
-                        val permissions = when {
-                            Build.VERSION.SDK_INT >= 34 -> listOf(
-                                Manifest.permission.READ_MEDIA_IMAGES,
-                                Manifest.permission.READ_MEDIA_VIDEO,
-                                Manifest.permission.READ_MEDIA_AUDIO,
-                                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val appSettings = Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
                             )
-                            Build.VERSION.SDK_INT >= 33 -> listOf(
-                                Manifest.permission.READ_MEDIA_IMAGES,
-                                Manifest.permission.READ_MEDIA_VIDEO,
-                                Manifest.permission.READ_MEDIA_AUDIO
-                            )
-                            else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                            runCatching { context.startActivity(appSettings) }.onFailure {
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                            }
+                        } else {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
                         }
-                        permissionLauncher.launch(permissions.toTypedArray())
                     }
                 )
                 Destination.Connection -> ConnectionScreen(connectionSection) {
@@ -411,12 +409,12 @@ private fun ExplorerScreen(
                 Text(if (scanning) "ScanningÃ¢ÂÂ¦" else "Refresh inventory")
             }
             Button(onClick = { folderPicker.launch(null) }) {
-                Text("Grant folder access")
+                Text("Grant all files access")
             }
         }
 
         if (selectedRoot == null && selectedTree == null) {
-            Text("App-accessible directories", style = MaterialTheme.typography.titleMedium)
+            Text("Storage locations", style = MaterialTheme.typography.titleMedium)
             if (snapshot == null) {
                 Text(if (scanning) "Scanning storageÃ¢ÂÂ¦" else "Inventory is not available yet.")
             } else {
