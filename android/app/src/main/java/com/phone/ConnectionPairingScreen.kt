@@ -1,5 +1,8 @@
 package com.phone
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,10 +67,21 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                         Text(if (paired) "Paired" else "Not paired", style = MaterialTheme.typography.titleMedium)
                         Text(
                             if (paired) "Encrypted device credentials are stored using Android Keystore."
-                            else "Create a one-time pairing code from the MCP client, then enter it below.",
+                            else "This phone is not connected to the Phone bridge yet.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (!paired) {
+                            Text("Cara menyambungkan pairing code", style = MaterialTheme.typography.titleSmall)
+                            Text("1. Hubungkan MCP Phone bridge memakai URL pada tab MCP URL.")
+                            Text("2. Dari MCP yang sudah terhubung, jalankan tool phone_create_pairing_code.")
+                            Text("3. Salin kode 20 karakter hexadecimal yang dikembalikan. Kode hanya berlaku 5 menit dan hanya bisa dipakai sekali.")
+                            Text("4. Tempel kode ke kolom di bawah tanpa spasi, lalu tekan Pair device.")
+                            Text("5. Jika berhasil, status berubah menjadi Paired dan inbox persetujuan akan muncul.")
+                            Text(
+                                "Penting: bridge saat ini masih mewajibkan autentikasi MCP. Memilih None pada konfigurasi ChatGPT akan menghasilkan HTTP 401; mode tanpa Bearer belum aktif.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
                             OutlinedTextField(
                                 value = code,
                                 onValueChange = { v -> code = v.filter { it in "0123456789abcdefABCDEF" }.take(20).uppercase() },
@@ -109,7 +123,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                     }
                 }
                 Text(
-                    "Pairing needs the bridge database configured. The device token is generated on this phone and encrypted with Android Keystore.",
+                    "Device credential dibuat otomatis di HP saat pairing, lalu disimpan terenkripsi memakai Android Keystore. Credential perangkat ini tidak perlu ditempel ke ChatGPT.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -121,8 +135,13 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Streamable HTTP endpoint")
                         Text(MCP_ENDPOINT, fontFamily = FontFamily.Monospace)
+                        Button(onClick = {
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Phone MCP endpoint", MCP_ENDPOINT))
+                            Toast.makeText(context, "MCP URL disalin", Toast.LENGTH_SHORT).show()
+                        }) { Text("Salin MCP URL") }
                         Text(
-                            "MCP client authentication uses a separate bearer token. Never put credentials in this URL.",
+                            "Masukkan URL ini sebagai server MCP Streamable HTTP. Endpoint saat ini masih membutuhkan Bearer credential di konfigurasi MCP. Token perangkat Android dibuat otomatis saat pairing dan berbeda dari credential MCP.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
