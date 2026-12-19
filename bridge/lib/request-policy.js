@@ -9,4 +9,19 @@ function isTerminalResultState(value) {
   return RESULT_STATES.has(value);
 }
 
-module.exports = { isAcknowledgementState, isTerminalResultState };
+function buildQueuedRequestResponse({ requestId, provider, expiresAt, approvalRequired }) {
+  // Fail closed if the database did not return an explicit boolean.
+  const requiresApproval = approvalRequired !== false;
+  return {
+    requestId,
+    state: "queued",
+    approvalRequired: requiresApproval,
+    provider,
+    expiresAt,
+    message: requiresApproval
+      ? "Queued. Phone must receive and approve this operation. Check phone_request_status."
+      : "Queued. Full Access is enabled; the phone can execute this operation without per-request approval. Check phone_request_status."
+  };
+}
+
+module.exports = { isAcknowledgementState, isTerminalResultState, buildQueuedRequestResponse };

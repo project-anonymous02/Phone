@@ -3,6 +3,7 @@ const { getDb } = require("../lib/db");
 const { sha256, constantTimeEqual, bearer } = require("../lib/security");
 const { validateToolArguments } = require("../lib/tool-validation");
 const { readMcpPairingCode } = require("../lib/mcp-capability");
+const { buildQueuedRequestResponse } = require("../lib/request-policy");
 const MAX_BODY = 64 * 1024;
 const publicTools = [
   { name:"phone_create_pairing_code", description:"Create a one-time 5-minute pairing code. Enter it in the Phone app, then append it to the MCP URL as ?pairing_code=CODE.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
@@ -192,12 +193,17 @@ async function toolCall(name,args,client) {
   const devices=await sql`SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1`;
   if(!devices.length)throw new Error("No phone paired. Call phone_create_pairing_code with the admin credential first.");
   const id=randomUUID(),expiry=new Date(Date.now()+600000),deviceId=devices[0].device_id;
-  await sql`INSERT INTO phone_bridge.requests(id,device_id,client_id,tool_name,arguments,state,approval_required,expires_at,authenticated_provider)
-    VALUES(${id},${deviceId},${client.id},${name},${sql.json(a)},'queued',true,${expiry},${!client.anonymous})`;
+  const inserted = await sql`INSERT INTO phone_bridge.requests(id,device_id,client_id,tool_name,arguments,state,approval_required,expires_at,authenticated_provider)
+    VALUES(${id},${deviceId},${client.id},${name},${sql.json(a)},'queued',true,${expiry},${!client.anonymous})
+    RETURNING approval_required`;
   await sql`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome)
     VALUES(${deviceId},${client.id},'mcp',${name},${id},'queued')`;
-  return {requestId:id,state:"queued",approvalRequired:true,provider:client.name,
-    expiresAt:expiry.toISOString(),message:"Queued. Phone must receive and approve this operation. Check phone_request_status."};
+  return buildQueuedRequestResponse({
+    requestId: id,
+    provider: client.name,
+    expiresAt: expiry.toISOString(),
+    approvalRequired: inserted[0]?.approval_required
+  });
 }
 module.exports = async function handler(req,res) {
   if(req.method!=="POST"){res.setHeader("allow","POST");return send(res,405,{error:"Method not allowed"});}
