@@ -11,13 +11,12 @@ module.exports=async function(req,res){
     if(!d.length||!constantTimeEqual(d[0].token_hash,sha256(token)))return send(res,401,{error:"Unauthorized"});
     const job=await sql.begin(async tx=>{
       const expired=await tx`UPDATE phone_bridge.requests
-        SET state='expired',lease_expires_at=NULL,error_message='Request expired before completion'
-        WHERE device_id=${id} AND state IN ('queued','delivered') AND expires_at<=now() RETURNING id`;
+        SET state='expired',lease_expires_at=NULL,error_message='Request expired before completion',completed_at=now()
+        WHERE device_id=${id} AND state IN ('queued','delivered','awaiting_approval','executing')
+          AND expires_at<=now() RETURNING id`;
       for(const row of expired) await tx`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome)
         VALUES(${id},'system','expire',${row.id},'expired')`;
 
-      // NULL lease means a request delivered by the pre-lease backend; reclaim it once.
-      const staleLease=`lease_expires_at IS NULL OR lease_expires_at<=now()`;
       const exhausted=await tx`UPDATE phone_bridge.requests
         SET state='failed',lease_expires_at=NULL,error_message='Delivery lease expired after maximum attempts',completed_at=now()
         WHERE device_id=${id} AND state='delivered' AND (lease_expires_at IS NULL OR lease_expires_at<=now())

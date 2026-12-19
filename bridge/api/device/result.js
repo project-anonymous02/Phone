@@ -14,8 +14,9 @@ module.exports=async function(req,res){
     const rows=await sql`UPDATE phone_bridge.requests SET state=${b.state},result=${sql.json(result)},
       error_message=${b.state==="failed"?String(b.error||"Operation failed").slice(0,500):null},
       completed_at=now(),lease_expires_at=NULL
-      WHERE id=${b.requestId}::uuid AND device_id=${id} AND state='delivered'
-        AND lease_expires_at>now() AND expires_at>now() RETURNING id`;
+      WHERE id=${b.requestId}::uuid AND device_id=${id}
+        AND state IN ('delivered','awaiting_approval','executing') AND expires_at>now()
+        AND (state<>'delivered' OR lease_expires_at>now()) RETURNING id`;
     if(!rows.length)return send(res,409,{error:"Request is not active for this device or its delivery lease expired"});
     await sql`INSERT INTO phone_bridge.audit_log(device_id,actor,action,request_id,outcome,metadata)
       VALUES(${id},'phone','complete',${b.requestId},${b.state},${sql.json({resultBytes:Buffer.byteLength(JSON.stringify(result))})})`;

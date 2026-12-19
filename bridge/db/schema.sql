@@ -14,7 +14,7 @@ CREATE INDEX IF NOT EXISTS phone_pairing_expiry_idx ON phone_bridge.pairing_code
 CREATE TABLE IF NOT EXISTS phone_bridge.requests(
  id uuid PRIMARY KEY, device_id text NOT NULL REFERENCES phone_bridge.devices(device_id),
  tool_name text NOT NULL, arguments jsonb NOT NULL DEFAULT '{}'::jsonb,
- state text NOT NULL CHECK(state IN ('queued','delivered','completed','denied','failed','expired')),
+ state text NOT NULL CHECK(state IN ('queued','delivered','awaiting_approval','executing','completed','denied','failed','expired')),
  approval_required boolean NOT NULL DEFAULT true, result jsonb, error_message text,
  created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL, completed_at timestamptz,
  lease_expires_at timestamptz,
