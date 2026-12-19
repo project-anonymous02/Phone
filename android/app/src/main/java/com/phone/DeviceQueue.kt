@@ -25,7 +25,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
-private const val DEVICE_API_BASE = "https://phone-bridge-anonymousssssss.vercel.app/api/device"
+private const val FULL_ACCESS_SYNC_KEY = "full_access_sync_pending"
+private const val FULL_ACCESS_WORK_NAME = "phone-device-full-access"
 private const val POLL_WORK_NAME = "phone-device-poll"
 private const val ACTION_ID_KEY = "request_id"
 private const val ACTION_APPROVED_KEY = "approved"
@@ -41,10 +42,33 @@ internal object SecurityPreferences {
 
     fun setFullAccessEnabled(context: Context, enabled: Boolean) {
         check(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(FULL_ACCESS, enabled).commit()) {
+            .edit()
+            .putBoolean(FULL_ACCESS, enabled)
+            .putBoolean(FULL_ACCESS_SYNC_KEY, true)
+            .commit()) {
             "Unable to persist the full-access setting."
         }
+        DeviceQueueScheduler.syncFullAccess(context, enabled)
         if (enabled) DeviceQueueScheduler.approvePendingRequests(context)
+    }
+
+    fun isFullAccessSyncPending(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(FULL_ACCESS_SYNC_KEY, false)
+
+    fun syncFromServer(context: Context, enabled: Boolean) {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(FULL_ACCESS_SYNC_KEY, false)) {
+            prefs.edit().putBoolean(FULL_ACCESS, enabled).apply()
+        }
+    }
+
+    fun markFullAccessSynced(context: Context, enabled: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(FULL_ACCESS, enabled)
+            .putBoolean(FULL_ACCESS_SYNC_KEY, false)
+            .commit()
     }
 }
 
@@ -144,7 +168,24 @@ internal object ApprovalStore {
 internal object DeviceQueueScheduler {
     fun schedule(context: Context) {
         if (DeviceCredentialStore.read(context) == null) return
+        if (SecurityPreferences.isFullAccessSyncPending(context)) {
+            syncFullAccess(context, SecurityPreferences.isFullAccessEnabled(context))
+        }
         enqueuePoll(context, 10, ExistingWorkPolicy.KEEP)
+    }
+
+    fun syncFullAccess(context: Context, enabled: Boolean) {
+        if (DeviceCredentialStore.read(context) == null) return
+        val request = OneTimeWorkRequestBuilder<DeviceSettingsWorker>()
+            .setInputData(workDataOf("full_access_enabled" to enabled))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            FULL_ACCESS_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
     fun scheduleNext(context: Context) {
@@ -155,6 +196,7 @@ internal object DeviceQueueScheduler {
     fun cancel(context: Context) {
         val manager = WorkManager.getInstance(context.applicationContext)
         manager.cancelUniqueWork(POLL_WORK_NAME)
+        manager.cancelUniqueWork(FULL_ACCESS_WORK_NAME)
         manager.cancelAllWorkByTag(ACTION_WORK_TAG)
         ApprovalStore.clear(context)
     }
@@ -182,7 +224,6 @@ internal object DeviceQueueScheduler {
     fun approvePendingRequests(context: Context) {
         if (!SecurityPreferences.isFullAccessEnabled(context)) return
         ApprovalStore.pendingForApproval(context).forEach { job ->
-            if (!job.optBoolean("authenticatedProvider", false)) return@forEach
             val requestId = job.optString("id")
             if (requestId.isNotBlank()) {
                 ApprovalStore.markDecision(context, requestId, approved = true)
@@ -208,7 +249,7 @@ private class DeviceConflictException : IOException("The request is no longer ac
 
 internal object DeviceApi {
     fun post(path: String, credentials: DeviceCredentials, body: JSONObject): JSONObject {
-        val connection = (URL(DEVICE_API_BASE + path).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(BridgeEndpoints.DEVICE_API_BASE + path).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
             readTimeout = 20_000
@@ -239,16 +280,33 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
     CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val credentials = DeviceCredentialStore.read(applicationContext) ?: return Result.success()
+        if (SecurityPreferences.isFullAccessSyncPending(applicationContext)) {
+            // Do not fetch work under the old server policy while a newer setting is being synced.
+            return Result.retry()
+        }
         DeviceQueueScheduler.resumeDecidedActions(applicationContext)
         return try {
             val response = DeviceApi.post("/poll", credentials, JSONObject())
+            if (response.has("fullAccessEnabled")) {
+                SecurityPreferences.syncFromServer(
+                    applicationContext,
+                    response.optBoolean("fullAccessEnabled", false)
+                )
+            }
             val job = response.optJSONObject("job")
             if (job != null) {
                 val requestId = job.optString("id")
                 if (requestId.isBlank()) throw IOException("The bridge returned a request without an ID.")
                 val fullAccess = SecurityPreferences.isFullAccessEnabled(applicationContext)
                 val authenticatedProvider = job.optBoolean("authenticatedProvider", false)
-                val requiresApproval = DeviceSecurityPolicy.requiresApproval(fullAccess, authenticatedProvider)
+                val serverRequiresApproval = if (job.has("approval_required")) {
+                    job.optBoolean("approval_required", true)
+                } else null
+                val requiresApproval = DeviceSecurityPolicy.requiresApproval(
+                    serverRequiresApproval,
+                    fullAccess,
+                    authenticatedProvider
+                )
                 ApprovalStore.save(applicationContext, job, locallyApproved = !requiresApproval)
                 try {
                     val nextState = if (requiresApproval) "awaiting_approval" else "executing"
@@ -269,6 +327,31 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
             Result.success()
         } catch (_: DeviceUnauthorizedException) {
             Result.success()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}
+
+class DeviceSettingsWorker(context: Context, parameters: WorkerParameters) :
+    CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val enabled = inputData.getBoolean("full_access_enabled", false)
+        val credentials = DeviceCredentialStore.read(applicationContext) ?: return Result.failure()
+        return try {
+            val response = DeviceApi.post(
+                "/settings",
+                credentials,
+                JSONObject().put("fullAccessEnabled", enabled)
+            )
+            if (!response.optBoolean("updated", false) ||
+                !response.has("fullAccessEnabled") ||
+                response.optBoolean("fullAccessEnabled") != enabled
+            ) return Result.retry()
+            SecurityPreferences.markFullAccessSynced(applicationContext, enabled)
+            Result.success()
+        } catch (_: DeviceUnauthorizedException) {
+            Result.failure()
         } catch (_: Exception) {
             Result.retry()
         }

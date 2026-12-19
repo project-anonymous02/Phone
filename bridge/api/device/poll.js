@@ -7,7 +7,7 @@ module.exports=async function(req,res){
   const id=req.headers["x-phone-device-id"],token=bearer(req);
   if(!validDeviceId(id)||!token)return send(res,401,{error:"Unauthorized"});
   try{
-    const sql=getDb(),d=await sql`SELECT token_hash FROM phone_bridge.devices WHERE device_id=${id} AND enabled=true LIMIT 1`;
+    const sql=getDb(),d=await sql`SELECT token_hash,full_access_enabled FROM phone_bridge.devices WHERE device_id=${id} AND enabled=true LIMIT 1`;
     if(!d.length||!constantTimeEqual(d[0].token_hash,sha256(token)))return send(res,401,{error:"Unauthorized"});
     const job=await sql.begin(async tx=>{
       const expired=await tx`UPDATE phone_bridge.requests
@@ -48,9 +48,10 @@ module.exports=async function(req,res){
       return claimed[0];
     });
     await sql`UPDATE phone_bridge.devices SET last_seen_at=now() WHERE device_id=${id}`;
-    if(!job)return send(res,200,{job:null});
+    const fullAccessEnabled=Boolean(d[0].full_access_enabled);
+    if(!job)return send(res,200,{job:null,fullAccessEnabled});
     const {client_id,...safeJob}=job;
     safeJob.authenticatedProvider=client_id!==null;
-    return send(res,200,{job:safeJob});
+    return send(res,200,{job:safeJob,fullAccessEnabled});
   }catch{return send(res,503,{error:"Queue unavailable"});}
 };

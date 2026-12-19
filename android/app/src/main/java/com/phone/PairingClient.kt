@@ -9,14 +9,13 @@ import java.security.SecureRandom
 import java.util.UUID
 
 internal object PairingClient {
-    private const val PAIR_URL = "https://phone-bridge-anonymousssssss.vercel.app/api/device/pair"
 
     fun pair(context: Context, code: String) {
         require(code.matches(Regex("^[A-Fa-f0-9]{20}$"))) { "Pairing code must be 20 hexadecimal characters." }
         val deviceId = UUID.randomUUID().toString()
         val tokenBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val token = Base64.encodeToString(tokenBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        val connection = (URL(PAIR_URL).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(BridgeEndpoints.PAIR_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
             readTimeout = 10_000
