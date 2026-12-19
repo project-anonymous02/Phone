@@ -41,6 +41,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +114,20 @@ private fun PhoneApp() {
     var connectionSection by rememberSaveable { mutableStateOf(ConnectionSection.Status) }
     var fullAccess by rememberSaveable { mutableStateOf(SecurityPreferences.isFullAccessEnabled(context)) }
     var snapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
+
+    DisposableEffect(context.applicationContext) {
+        val preferences = context.applicationContext.getSharedPreferences(
+            "phone_security_preferences",
+            android.content.Context.MODE_PRIVATE
+        )
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "full_access_enabled") {
+                fullAccess = preferences.getBoolean("full_access_enabled", false)
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var scanError by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
 
@@ -629,7 +644,7 @@ private fun SecurityScreen(fullAccess: Boolean, onFullAccessChange: (Boolean) ->
             }
         }
         Text(
-            "This setting only controls Phone approval prompts. It never grants Android OS permissions or SAF folder access.",
+            "Izin Penuh juga mengizinkan perubahan file tanpa konfirmasi per operasi. Authentication: None berarti siapa pun yang mengetahui URL MCP dapat mengirim permintaan. Izin ini tidak menambah izin Android atau akses folder SAF.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -638,7 +653,7 @@ private fun SecurityScreen(fullAccess: Boolean, onFullAccessChange: (Boolean) ->
                 onDismissRequest = { confirmEnable = false },
                 title = { Text("Enable Izin Penuh?") },
                 text = {
-                    Text("Phone will run supported read-only requests without asking for each operation. Android permissions and granted folders are still required. You can turn this off at any time.")
+                    Text("Phone will run supported operations without asking for each operation, including file changes within the folders and permissions already granted to the app. Anyone who knows the MCP URL can send requests while Authentication is None. Keep the URL private. You can turn Full Access off at any time.")
                 },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
