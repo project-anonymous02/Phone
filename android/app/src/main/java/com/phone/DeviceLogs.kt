@@ -14,5 +14,7 @@ internal suspend fun fetchDeviceLogs(context: Context): List<JSONObject> {
         DeviceApi.post("/logs", credentials, JSONObject().put("limit", 50))
     }
     val items: JSONArray = response.optJSONArray("logs") ?: JSONArray()
-    return (0 until items.length()).mapNotNull { items.optJSONObject(it)?.let(::JSONObject) }
+    return (0 until items.length()).mapNotNull { index ->
+        items.optJSONObject(index)?.let { JSONObject(it.toString()) }
+    }
 }
