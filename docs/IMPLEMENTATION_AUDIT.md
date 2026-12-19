@@ -1,60 +1,69 @@
 # Implementation audit — 2026-12-19
 
-This document compares the original Phone project plan with the source currently present on `main`. A feature is marked implemented only when code exists; a passing build is not treated as proof of end-to-end behavior.
+This document compares the Phone plan with code currently present on `main`. “Implemented” means code exists; it does not imply that physical-device end-to-end behavior has been accepted.
 
 ## Status summary
 
-**The project is not feature-complete and is not production-ready.** The Android app, pairing flow, MCP gateway, and database foundation exist, but the device request loop and several security/product requirements are not wired end-to-end.
+**The project is still in development and is not production-ready.**
 
-| Planned capability | Current evidence | Status |
+| Planned capability | Current implementation | Status |
 |---|---|---|
 | Native Android app and Compose UI | Android project, navigation, Connection/Security/Explorer screens | Implemented foundation |
-| Android-accessible storage discovery | App-private storage, MediaStore inventory, SAF browsing, bounded read/preview, path checks | Partial; not every Android-accessible storage surface is available |
-| Secure device credential storage | AES-GCM backed by Android Keystore; device token hash stored server-side | Implemented foundation; rotation/recovery UX needs completion |
-| One-time device pairing | MCP pairing-code tool, POST pairing endpoint, Android pairing UI; code is 20 hex chars | Implemented in code; real-device end-to-end pairing still unverified |
-| Vercel MCP gateway | POST JSON-RPC initialize/ping/tools/list/tools/call, bearer authentication | Implemented foundation; protocol interoperability and per-client identity need validation |
-| Durable request queue | PostgreSQL request table; pair, poll, and result endpoints | Partial; Android poll/execute/result worker is not connected |
-| Backend delivery lease/retry | 90-second delivery lease, max five attempts, expired-request handling, legacy null-lease recovery | Implemented backend; no Android worker/lease heartbeat yet |
-| Background operation delivery | Planned WorkManager/FCM wake signal | Not implemented |
-| Per-operation approval | Requests default to approval-required in backend | Partial; Android approval queue and enforcement are not wired |
-| “Izin Penuh” toggle | UI toggle exists, default OFF | Not implemented functionally; currently presentation state only |
-| File read/list/search/stat tools | MCP schemas and queueing logic exist | Partial; queued work has no connected Android executor |
-| File write/copy/move/rename/delete | Original plan, not present as working MCP tools | Not implemented |
-| Connection > Log | UI tab exists | Not implemented; it is a placeholder, not a synchronized provider audit log |
-| Provider identity and isolation | Single shared MCP bearer secret; audit actor is generic | Not implemented |
-| Audit trail | Database audit table and some backend events | Partial; no app log sync/UI, retention/access policy incomplete |
-| Replay protection, idempotency, queue leases/retries | Delivery leases and bounded retry now exist; idempotency keys and provider replay isolation do not | Partial |
-| Room/DataStore persistence | Original architecture plan | Not implemented |
-| Full security test matrix | Current bridge tests cover basic helpers; Android tests cover limited policy/storage cases | Partial |
-| Production deployment | Vercel production deployment and GitHub CI succeed | Deployed, but not production-ready |
+| Android storage discovery | App-private roots, MediaStore inventory, SAF browsing, bounded reads, path containment | Partial; Android scoped-storage limits remain |
+| Secure device credentials | AES-GCM with Android Keystore; server stores token hash | Implemented foundation |
+| One-time pairing | MCP code generation, POST pairing endpoint, Android pairing UI; 20-hex code | Implemented in code; physical pairing not yet verified |
+| MCP gateway | Authenticated JSON-RPC initialize/ping/tools/list/call | Implemented foundation; client interoperability still needs acceptance testing |
+| Durable request queue | PostgreSQL request table, poll, acknowledgement, result endpoints | Implemented backend |
+| Delivery lease/retry | 90-second lease, five-attempt cap, stale lease reclaim, request expiry | Implemented backend |
+| Android background poller | WorkManager one-time polling chain, connected-network constraint, retry/backoff | Implemented best-effort; not real-time and no FCM wake-up |
+| Persistent approval inbox | App-private SharedPreferences inbox and Connection > Status approval panel | Implemented foundation; physical UI test pending |
+| Approval state transitions | Backend `awaiting_approval` and `executing` states; paired-device acknowledgement | Implemented backend |
+| Operation dispatcher | Read-only `phone_status/list/search/stat/read` via Android storage APIs and persisted SAF grants | Implemented in code; runtime acceptance pending |
+| “Izin Penuh” | Persisted opt-in preference; skips per-operation confirmation when enabled | Implemented in code; OS permissions remain mandatory |
+| File write/copy/move/rename/delete | Not available as MCP operations | Not implemented |
+| Connection > Log | UI placeholder only; no audit-log retrieval API/UI | Not implemented |
+| Provider identity and isolation | Single shared MCP bearer token; actor identity remains generic | Not implemented |
+| Audit trail | Backend audit rows for queue/delivery/approval/completion | Partial; no provider-specific synchronized log UI or retention controls |
+| Idempotency/replay protection | Device bearer auth and bounded lease retry exist; operation idempotency keys are absent | Partial |
+| Room/DataStore | Approval queue currently uses app-private SharedPreferences | Not implemented |
+| FCM push wake-up | Not implemented |
+| Full security test matrix | Bridge helper/state tests and existing Android storage tests; no full API/device matrix | Partial |
+| Production deployment | Vercel production deployment and GitHub CI pipeline | Deployed; not production-ready |
 
-## Critical integration gap
+## End-to-end integration
 
-The backend can enqueue a device request and exposes a device polling endpoint, but the Android app currently does not run a worker that polls, validates, asks for approval, executes the operation through Android storage APIs, and posts the result. Therefore an MCP tool call cannot yet complete a real phone operation end-to-end.
+The Android poller now claims requests, persists them locally, and acknowledges either `awaiting_approval` or `executing`. The approval panel can approve or deny a pending request. The action worker uses Android storage APIs to perform bounded read-only operations and submits the result.
 
-The backend lease is currently fixed at 90 seconds. The Android approval workflow must acknowledge/renew or transition a received request before the lease expires; otherwise an operation waiting for user approval could be redelivered. This is a known integration requirement, not a solved feature.
+This is a major integration step, but it has **not yet been tested on the physical phone**. WorkManager is best-effort background scheduling, not a guaranteed 15-second real-time channel. Force-stopped apps will not run background work until Android allows the app to resume. FCM remains a future wake-up improvement.
 
-## Security findings
+## Security boundaries and caveats
 
-- The Supabase `phone_bridge` schema has four tables with RLS disabled. Direct privilege checks currently show that `anon` and `authenticated` have no schema USAGE and no SELECT/INSERT privileges on these tables, but RLS should still be enabled as defense-in-depth after an intentional server-only policy design. Do not enable RLS without deciding how the server role should access the tables.
-- Supabase also reported a public `SECURITY DEFINER` event-trigger function named `public.rls_auto_enable()`. EXECUTE was revoked from `PUBLIC`, `anon`, and `authenticated`; verification confirmed those roles can no longer execute it and the event trigger remains registered.
-- Vercel secrets must remain server-only. Never paste database passwords, MCP tokens, or device tokens into GitHub or chat. If a database password was exposed, rotate it and update Vercel's `DATABASE_URL`.
-- A successful CI build proves syntax/tests in the workflow only. It does not prove pairing, queue delivery, approval, file operations, or log synchronization on the physical phone.
+- Approval is the default. Enabling “Izin Penuh” is an explicit local opt-in that bypasses per-operation confirmation. It does not grant Android OS permissions or bypass persisted SAF URI grants.
+- Only read-only operations are currently implemented. There is no shell/root execution or access to other apps' private data.
+- Device tokens are encrypted at rest with Android Keystore and are never sent in URLs. MCP and device credentials remain separate.
+- The device queue uses a 90-second lease with up to five delivery attempts. Once the app acknowledges `awaiting_approval`, the lease is cleared and the request remains subject to its overall 10-minute expiry.
+- Pending approvals are currently stored in app-private SharedPreferences, not Room/DataStore. They contain request metadata/arguments, not device bearer tokens.
+- The backend result endpoint accepts a bounded payload up to 1.5 MiB to support the advertised 1 MiB read plus Base64/JSON overhead.
+- The Supabase `phone_bridge` schema has RLS disabled. Direct privilege checks show `anon` and `authenticated` have no schema USAGE and no table SELECT/INSERT privileges, but RLS remains a defense-in-depth task. Do not enable it without a deliberate server-only policy design.
+- Supabase reported a public `SECURITY DEFINER` event-trigger function `public.rls_auto_enable()`. EXECUTE was revoked from `PUBLIC`, `anon`, and `authenticated`; those roles were verified unable to execute it.
+- Vercel secrets must remain server-only. If a database password was exposed, rotate it and update Vercel's `DATABASE_URL`.
 
 ## Remaining implementation sequence
 
-1. Build the Android WorkManager poller and durable pending-approval inbox, including lease renewal/acknowledgement and retry-safe result submission.
-2. Implement a local operation dispatcher using only Android APIs and persisted SAF grants; no shell/root or permission bypass.
-3. Persist approval policy. Default every operation to approval; “Izin Penuh” may bypass only per-operation confirmation after explicit user opt-in, never Android OS permissions.
-4. Add a metadata-only audit/log API and a real Connection > Log screen. Use separate provider credentials/identities where the client protocol supports them; do not trust spoofable provider headers as authentication.
-5. Implement and test the planned safe file operations with schema validation, path/URI authorization, bounded payloads, idempotency, and recoverable deletion.
-6. Add security tests for revoked tokens, replay, duplicate IDs, concurrent polling, expired requests, provider isolation, path escapes, permission revocation, approval bypass, and log redaction.
-7. Enable RLS on `phone_bridge` with a deliberate server-only access design, then rerun Supabase security checks.
-8. Verify the full flow on the physical Android device and document actual limitations.
+1. Verify Android build and unit tests for the WorkManager worker and approval UI; fix all compile/test failures.
+2. Run physical-device pairing and test each supported MCP operation, approval/deny, full-access opt-in, unpair, network loss, process death, and expiry.
+3. Add FCM push wake-up or a clearly documented foreground service if near-real-time delivery is required.
+4. Implement a real Connection > Log view backed by sanitized audit retrieval, with provider/client identity designed around authenticated credentials rather than spoofable headers.
+5. Add idempotency keys and stronger concurrency/replay tests for duplicate worker delivery and action retries.
+6. Decide and implement Room/DataStore persistence and migration from the current SharedPreferences inbox.
+7. Implement additional file operations only after approval, recoverability, and SAF/path authorization are specified and tested.
+8. Enable RLS on `phone_bridge` with a deliberate server-only access design and rerun Supabase security checks.
+9. Complete the security test matrix and physical-device acceptance before production use.
 
 ## Verification snapshot
 
-- Bridge CI passed for commit `82aeb106779d3c02e83b046fc568f46e959212d8`: syntax checks and existing security tests succeeded.
-- Vercel production deployment completed for that commit and reported READY.
-- Supabase migration `20261219081716_phone_bridge_request_leases` was applied; the three new request columns were queried and confirmed present.
-- These are build/deployment/schema checks only; physical-device pairing and request execution remain unverified.
+- Bridge CI passed for commit `f076329567bacc3741d4ca6c42c3fb0f975d31e1`: syntax checks and request-policy/security tests succeeded.
+- The Android CI run for commit `85093cf0865ab1f19d08df35adbec914f2672ab0` was still running when this audit was updated; check the latest run before treating the worker build as verified.
+- Supabase request lease and approval-state migrations are applied; schema columns and the expanded state constraint were queried.
+- Vercel deployments are automatically triggered from `main`; verify the latest deployment after the final code commit.
+- No physical-device end-to-end test has been performed yet.

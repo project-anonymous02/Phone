@@ -1,14 +1,14 @@
 # Phone
 
-Android companion for exposing explicitly authorized, bounded device file operations through a Vercel-hosted MCP bridge.
+Android companion for exposing explicitly authorized, bounded, read-only device operations through a Vercel-hosted MCP bridge.
 
 ## Current status
 
-**In development — not production-ready.** The repository contains an Android Compose application with storage browsing/discovery and pairing UI, a Vercel-hosted MCP gateway, device pairing/poll/result endpoints, a PostgreSQL queue schema, backend delivery leases/retries, and CI workflows.
+**In development — not production-ready.** The repository contains an Android Compose application, secure device pairing, a Vercel MCP gateway, a PostgreSQL request queue with delivery leases, a WorkManager poller, a persistent approval inbox, and a read-only Android operation dispatcher.
 
-The end-to-end device worker is not connected yet. MCP calls can be queued and backend delivery claims can be retried, but the Android app does not currently poll, persist approvals, execute, and return queued operations. The Connection > Log view and “Izin Penuh” policy are also not functionally wired.
+The worker and approval flow are implemented in source but still require physical-device acceptance testing. WorkManager is best-effort background scheduling, not real-time delivery. File mutation tools, FCM wake-up, provider-specific logs, and a production-grade idempotency/security test matrix remain outstanding.
 
-See [Implementation audit](docs/IMPLEMENTATION_AUDIT.md) for the plan-vs-code matrix, security findings, and remaining work.
+See [Implementation audit](docs/IMPLEMENTATION_AUDIT.md) for the plan-vs-code matrix, security boundaries, and remaining work.
 
 ## Modules
 
@@ -18,17 +18,17 @@ See [Implementation audit](docs/IMPLEMENTATION_AUDIT.md) for the plan-vs-code ma
 
 ## Security boundaries
 
-- Default full-access mode is OFF.
-- Android OS permissions and SAF URI grants remain authoritative; app settings cannot bypass them.
-- MCP-client authentication and device authentication are separate trust boundaries.
-- Device credentials must never appear in URLs, source control, analytics, or logs.
-- File contents are transferred only in response to authorized requests.
+- Per-operation approval is the default.
+- “Izin Penuh” is an explicit local opt-in that bypasses per-operation confirmation only; Android OS permissions and SAF URI grants remain authoritative.
+- Only app-owned roots and explicitly granted SAF trees are accessible.
+- Device credentials are encrypted using Android Keystore and must never appear in URLs, source control, analytics, or logs.
 - No root access, arbitrary shell execution, or access to other apps' private data.
+- Current remote operations are read-only.
 
 ## Build
 
-Open `android/` in Android Studio with JDK 17+ and Android SDK 35. CI uses the Gradle wrapper setup action. The bridge uses Node.js 22 in CI and `npm test`.
+Open `android/` in Android Studio with JDK 17+ and Android SDK 35. CI builds the debug APK and runs unit tests. The bridge uses Node.js 22 and `npm test`.
 
 ## Verification
 
-A successful build or CI run is not an end-to-end acceptance test. Physical-device pairing, approval, queue delivery, file operations, and log synchronization must be verified separately.
+A successful build or CI run is not an end-to-end acceptance test. Pairing, background polling, approvals, file reads, denial, unpair, and process-death recovery must be tested on the physical Android device.

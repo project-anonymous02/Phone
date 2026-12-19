@@ -1,0 +1,2 @@
+-- Duplicate no-op migration retained to match the second recorded Supabase migration entry.
+-- The approval-state constraint was already applied by 20261219082108.
