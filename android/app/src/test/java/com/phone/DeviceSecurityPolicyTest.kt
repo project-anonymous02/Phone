@@ -7,14 +7,18 @@ import org.junit.Test
 class DeviceSecurityPolicyTest {
     @Test
     fun approvalIsRequiredByDefault() {
-        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false, authenticatedProvider = true))
-        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false, authenticatedProvider = false))
+        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false))
+        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false))
     }
 
     @Test
-    fun fullAccessSkipsApprovalOnlyForAuthenticatedProviders() {
-        assertFalse(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = true, authenticatedProvider = true))
-        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = true, authenticatedProvider = false))
+    fun fullAccessSkipsApprovalForEveryProviderIdentity() {
+        assertFalse(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = true))
+    }
+
+    @Test
+    fun disabledFullAccessRequiresApprovalForEveryProviderIdentity() {
+        assertTrue(DeviceSecurityPolicy.requiresApproval(fullAccessEnabled = false))
     }
 
     @Test

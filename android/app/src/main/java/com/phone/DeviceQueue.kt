@@ -182,7 +182,6 @@ internal object DeviceQueueScheduler {
     fun approvePendingRequests(context: Context) {
         if (!SecurityPreferences.isFullAccessEnabled(context)) return
         ApprovalStore.pendingForApproval(context).forEach { job ->
-            if (!job.optBoolean("authenticatedProvider", false)) return@forEach
             val requestId = job.optString("id")
             if (requestId.isNotBlank()) {
                 ApprovalStore.markDecision(context, requestId, approved = true)
@@ -247,8 +246,7 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
                 val requestId = job.optString("id")
                 if (requestId.isBlank()) throw IOException("The bridge returned a request without an ID.")
                 val fullAccess = SecurityPreferences.isFullAccessEnabled(applicationContext)
-                val authenticatedProvider = job.optBoolean("authenticatedProvider", false)
-                val requiresApproval = DeviceSecurityPolicy.requiresApproval(fullAccess, authenticatedProvider)
+                val requiresApproval = DeviceSecurityPolicy.requiresApproval(fullAccess)
                 ApprovalStore.save(applicationContext, job, locallyApproved = !requiresApproval)
                 try {
                     val nextState = if (requiresApproval) "awaiting_approval" else "executing"
