@@ -6,9 +6,7 @@ Android companion for exposing explicitly authorized, bounded, read-only device 
 
 **In development — not production-ready.** The repository contains an Android Compose application, secure device pairing, a Vercel MCP gateway, a PostgreSQL queue with leases/retries, a WorkManager poller, a persistent approval inbox, a read-only operation dispatcher, provider-specific MCP credentials, and a sanitized Connection > Log screen.
 
-The Android worker, approval, provider identity, and log flows are implemented in source but still require physical-device acceptance testing. WorkManager is best-effort background scheduling, not real-time delivery. File mutation tools, FCM wake-up, idempotency hardening, and a complete security test matrix remain outstanding.
-
-See [Implementation audit](docs/IMPLEMENTATION_AUDIT.md) for the plan-vs-code matrix, security boundaries, and remaining work.
+The Android worker, approval, provider identity, and log flows compile and pass the Android unit-test workflow. They still require physical-device acceptance testing. WorkManager is best-effort background scheduling, not real-time delivery. File mutation tools, FCM wake-up, idempotency hardening, and a complete security test matrix remain outstanding.
 
 ## Modules
 
@@ -25,9 +23,11 @@ See [Implementation audit](docs/IMPLEMENTATION_AUDIT.md) for the plan-vs-code ma
 - Device credentials are encrypted using Android Keystore and never appear in URLs, source control, analytics, or logs.
 - No root access, arbitrary shell execution, file writes, or access to other apps' private data.
 
-## Build
+## Build and install
 
-Open `android/` in Android Studio with JDK 17+ and Android SDK 35. CI builds the debug APK and runs unit tests. The bridge uses Node.js 22 and `npm test`.
+Open `android/` in Android Studio with JDK 17+ and Android SDK 35. GitHub Actions builds the debug APK, uploads it as a seven-day artifact, and runs unit tests. Open the [Android CI run](https://github.com/project-anonymous02/Phone/actions/runs/50466805106), wait for the workflow to finish successfully, then download the `phone-debug-apk-...` artifact from the run summary.
+
+The bridge uses Node.js 22 and `npm test`.
 
 ## Verification
 
