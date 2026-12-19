@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 private const val FULL_ACCESS_SYNC_KEY = "full_access_sync_pending"
 private const val FULL_ACCESS_WORK_NAME = "phone-device-full-access"
 private const val POLL_WORK_NAME = "phone-device-poll"
+private const val ACTION_WORK_NAME = "phone-device-action-queue"
 private const val ACTION_ID_KEY = "request_id"
 private const val ACTION_APPROVED_KEY = "approved"
 private const val ACTION_WORK_TAG = "phone-device-action"
@@ -165,6 +166,10 @@ internal object ApprovalStore {
     }.getOrDefault(JSONArray())
 }
 
+internal object DeviceQueuePolicy {
+    fun nextPollDelaySeconds(hasQueuedJob: Boolean): Long = if (hasQueuedJob) 1L else 15L
+}
+
 internal object DeviceQueueScheduler {
     fun schedule(context: Context) {
         if (DeviceCredentialStore.read(context) == null) return
@@ -188,9 +193,10 @@ internal object DeviceQueueScheduler {
         )
     }
 
-    fun scheduleNext(context: Context) {
+    fun scheduleNext(context: Context, hasQueuedJob: Boolean) {
         if (DeviceCredentialStore.read(context) == null) return
-        enqueuePoll(context, 15, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        // Drain an active queue quickly, but keep idle polling conservative.
+        enqueuePoll(context, DeviceQueuePolicy.nextPollDelaySeconds(hasQueuedJob), ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 
     fun cancel(context: Context) {
@@ -208,9 +214,11 @@ internal object DeviceQueueScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
             .addTag(ACTION_WORK_TAG)
             .build()
+        // A single unique chain prevents two device operations from mutating
+        // local state concurrently when several MCP requests arrive together.
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            "phone-device-action-$requestId",
-            ExistingWorkPolicy.KEEP,
+            ACTION_WORK_NAME,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }
@@ -323,7 +331,7 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
                     ApprovalStore.remove(applicationContext, requestId)
                 }
             }
-            DeviceQueueScheduler.scheduleNext(applicationContext)
+            DeviceQueueScheduler.scheduleNext(applicationContext, hasQueuedJob = job != null)
             Result.success()
         } catch (_: DeviceUnauthorizedException) {
             Result.success()
@@ -386,7 +394,6 @@ class DeviceActionWorker(context: Context, parameters: WorkerParameters) :
                             .put("error", (error.message ?: "Operation failed").take(400))
                     )
                     ApprovalStore.remove(applicationContext, requestId)
-                    DeviceQueueScheduler.scheduleNext(applicationContext)
                     return Result.success()
                 }
                 DeviceApi.post(
@@ -395,11 +402,9 @@ class DeviceActionWorker(context: Context, parameters: WorkerParameters) :
                 )
             }
             ApprovalStore.remove(applicationContext, requestId)
-            DeviceQueueScheduler.scheduleNext(applicationContext)
             Result.success()
         } catch (_: DeviceConflictException) {
             ApprovalStore.remove(applicationContext, requestId)
-            DeviceQueueScheduler.scheduleNext(applicationContext)
             Result.success()
         } catch (_: DeviceUnauthorizedException) {
             Result.failure()
