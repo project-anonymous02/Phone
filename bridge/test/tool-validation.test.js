@@ -45,3 +45,11 @@ test("validates bounded app-root file mutations",()=>{
  assert.throws(()=>validateToolArguments("phone_write_file",{rootId:"shared_storage",relativePath:"a",contentBase64:"%%%"}));
  assert.throws(()=>validateToolArguments("phone_rename_file",{rootId:"shared_storage",sourcePath:"a",targetPath:"b",overwrite:true}));
 });
+
+
+test("validates bounded file append and overwrite controls",()=>{
+ assert.deepEqual(validateToolArguments("phone_append_file",{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ=="}),{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ=="});
+ assert.deepEqual(validateToolArguments("phone_write_file",{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ==",overwrite:true}),{rootId:"shared_storage",relativePath:"Download/a.txt",contentBase64:"QQ==",overwrite:true});
+ assert.throws(()=>validateToolArguments("phone_append_file",{rootId:"shared_storage",relativePath:"../a.txt",contentBase64:"QQ=="}));
+ assert.throws(()=>validateToolArguments("phone_append_file",{rootId:"shared_storage",relativePath:"a.txt",contentBase64:"QQ==",overwrite:true}));
+});

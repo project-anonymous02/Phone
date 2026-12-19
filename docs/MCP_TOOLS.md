@@ -1,12 +1,14 @@
 # MCP tools
 
-## Read-only phone operations
+## Phone operations
 
 - `phone_status` — request device model, manufacturer, Android SDK, package name, and capture time.
 - `phone_list` — list a directory inside an app-owned root or persisted SAF tree.
 - `phone_search` — bounded filename search inside an app-owned root or persisted SAF tree.
 - `phone_stat` — read metadata for an authorized item.
 - `phone_read` — read up to 1 MiB and return Base64-encoded bytes.
+- `phone_storage_info`, `phone_battery`, `phone_network_info`, `phone_app_list`, `phone_device_info`, `phone_media_list`, `phone_recent_files`, `phone_screen_info`, `phone_system_info` — bounded device and system metadata.
+- `phone_write_file`, `phone_append_file`, `phone_create_directory`, `phone_copy_file`, `phone_rename_file` — bounded file mutations within an approved app-accessible root. Mutations are exposed only to authenticated MCP clients; writes are limited to 1 MiB and never provide delete, shell, root, or cross-app private-storage access.
 - `phone_request_status` — check a request created by the same provider credential (admin credentials can inspect all requests).
 
 ## Admin-only credential tools
@@ -22,12 +24,12 @@ Each provider must use its own token. Provider identity is derived from the toke
 
 ## Request lifecycle
 
-1. An authenticated provider submits a read-only operation; the gateway validates the exact root/SAF selector, path shape, and size limits.
+1. An MCP client submits an operation; the gateway validates the exact root/SAF selector, path shape, and size limits. File mutations require a provider or admin bearer token; anonymous sessions remain read-only.
 2. The request is queued for the paired device and attributed to the provider credential.
 3. Android WorkManager claims it using a short delivery lease.
 4. The app persists the request and acknowledges `awaiting_approval` by default.
-5. The user can approve or deny in Connection > Status. Enabling “Izin Penuh” after a confirmation dialog skips per-operation approval, but never bypasses Android OS permissions or SAF grants.
-6. The action worker runs the read-only operation using Android APIs and submits a bounded result.
+5. The user can approve or deny in Connection > Status. Enabling “Izin Penuh” skips per-operation approval for supported tools, but never bypasses Android OS permissions, SAF grants, path containment, or size limits.
+6. The action worker runs the approved operation using Android APIs and submits a bounded result.
 7. The provider checks `phone_request_status` for completion.
 
 WorkManager delivery is best-effort, not real-time. It uses network constraints and retry/backoff; FCM wake-up is not implemented. Requests expire after ten minutes.
@@ -42,13 +44,15 @@ The paired phone calls an authenticated device log endpoint and displays the lat
 - Device endpoints require the paired device token; pairing requires a one-time short-lived code.
 - App-owned paths are re-resolved and checked against their canonical root at execution time.
 - SAF operations require a persisted read grant and re-check it at execution time.
-- No shell/root operations, file writes, deletes, or access to another app's private storage are exposed.
+- No shell/root operations, file deletes, or access to another app's private storage are exposed. File mutations are restricted to approved app-accessible roots, authenticated MCP clients, safe relative paths, and bounded payloads.
 - File reads are capped at 1 MiB; result payloads are bounded to 1.5 MiB.
 - Production Vercel SSO is disabled so Android/MCP clients can reach the API; preview deployments retain SSO. Application-level authentication is mandatory on sensitive routes.
 
 ## Not yet implemented
 
-- File write/edit, copy/move/rename, mkdir, and recoverable delete.
+- File edit/replace/insert, hashing/comparison, archive handling, and directory-tree reporting.
+- File writes through SAF document providers; current mutation support is limited to filesystem-backed approved roots.
+- Recoverable delete.
 - FCM push wake-up or a foreground service for real-time delivery.
 - Idempotency keys for all side-effecting actions and the complete adversarial security test matrix.
 - Physical-device acceptance testing for pairing, background delivery, approval/deny, reads, logs, unpair, network loss, and process-death recovery.

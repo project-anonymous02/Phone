@@ -21,12 +21,20 @@ const publicTools = [
   { name:"phone_system_info", description:"Return uptime, approximate memory availability, locale, and time zone.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_request_status", description:"Check the state/result of a request created with this MCP client credential.", inputSchema:{type:"object",properties:{requestId:{type:"string",minLength:36,maxLength:36}},required:["requestId"],additionalProperties:false} }
 ];
+const writeTools = [
+  { name:"phone_write_file", description:"Create a file or replace an existing file only when overwrite=true. Writes are limited to an approved app-accessible storage root and 1 MiB.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048},contentBase64:{type:"string",maxLength:1400000},overwrite:{type:"boolean"}},required:["rootId","relativePath","contentBase64"],additionalProperties:false} },
+  { name:"phone_append_file", description:"Append up to 1 MiB to an existing file in an approved app-accessible storage root; resulting file is capped at 1 MiB.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048},contentBase64:{type:"string",maxLength:1400000}},required:["rootId","relativePath","contentBase64"],additionalProperties:false} },
+  { name:"phone_create_directory", description:"Create one directory beneath an existing directory in an approved app-accessible storage root.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
+  { name:"phone_copy_file", description:"Copy a file up to 1 MiB within the same approved storage root. Existing targets require overwrite=true.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},sourcePath:{type:"string",minLength:1,maxLength:2048},targetPath:{type:"string",minLength:1,maxLength:2048},overwrite:{type:"boolean"}},required:["rootId","sourcePath","targetPath"],additionalProperties:false} },
+  { name:"phone_rename_file", description:"Rename or move an item within the same approved storage root. Existing targets are never overwritten.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},sourcePath:{type:"string",minLength:1,maxLength:2048},targetPath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","sourcePath","targetPath"],additionalProperties:false} }
+];
 const adminTools = [
   { name:"phone_create_mcp_client", description:"Create a named provider credential. The token is returned once; save it in that provider's MCP configuration. Admin credential required.", inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:48}},required:["name"],additionalProperties:false} },
   { name:"phone_list_mcp_clients", description:"List provider credentials without exposing token values. Admin credential required.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
   { name:"phone_revoke_mcp_client", description:"Revoke a provider credential by clientId. Admin credential required.", inputSchema:{type:"object",properties:{clientId:{type:"string",minLength:36,maxLength:36}},required:["clientId"],additionalProperties:false} }
 ];
-const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read","phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info","phone_media_list","phone_recent_files","phone_screen_info","phone_system_info"]);
+const mutatingOperations = new Set(["phone_write_file","phone_append_file","phone_create_directory","phone_copy_file","phone_rename_file"]);
+const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read","phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info","phone_media_list","phone_recent_files","phone_screen_info","phone_system_info",...mutatingOperations]);
 function send(res,status,body) { res.statusCode=status; res.setHeader("content-type","application/json; charset=utf-8"); res.setHeader("cache-control","no-store"); res.end(JSON.stringify(body)); }
 function rpcError(id,code,message) { return {jsonrpc:"2.0",id:id??null,error:{code,message}}; }
 async function authenticateMcp(req) {
@@ -119,6 +127,7 @@ async function toolCall(name,args,client) {
     if(!rows.length)throw new Error("Request not found for this MCP client.");
     return rows[0];
   }
+  if(mutatingOperations.has(name)&&client.anonymous)throw new Error("Authentication required for file modifications.");
   if(!operations.has(name))throw new Error("Unknown tool.");
   const a=validateToolArguments(name,args);
   const devices=await sql`SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1`;
@@ -143,7 +152,7 @@ module.exports = async function handler(req,res) {
   if(m.method.startsWith("notifications/")){res.statusCode=202;return res.end();}
   if(m.method==="initialize")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{protocolVersion:["2025-06-18","2025-03-26","2024-11-05"].includes(m.params&&m.params.protocolVersion)?m.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"phone-bridge",version:"0.2.0"}}});
   if(m.method==="ping")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{}});
-  if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.admin?[...adminTools,...publicTools]:publicTools}});
+  if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.anonymous?publicTools:[...writeTools,...(client.admin?adminTools:[]),...publicTools]}});
   if(m.method==="tools/call"){
     const name=m.params&&m.params.name,args=m.params&&m.params.arguments||{};
     try{const result=await toolCall(name,args,client);return send(res,200,{jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:JSON.stringify(result)}]}});}
