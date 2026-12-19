@@ -9,7 +9,7 @@ module.exports=async function(req,res){
   try{
     const sql=getDb(),d=await sql`SELECT token_hash,full_access_enabled FROM phone_bridge.devices WHERE device_id=${id} AND enabled=true LIMIT 1`;
     if(!d.length||!constantTimeEqual(d[0].token_hash,sha256(token)))return send(res,401,{error:"Unauthorized"});
-    const job=await sql.begin(async tx=>{
+    const pollResult=await sql.begin(async tx=>{
       const policyRows=await tx`SELECT full_access_enabled FROM phone_bridge.devices
         WHERE device_id=${id} AND enabled=true FOR UPDATE`;
       if(!policyRows.length)throw new Error("Paired device is no longer enabled");
@@ -43,21 +43,21 @@ module.exports=async function(req,res){
           delivery_attempts,max_delivery_attempts
         FROM phone_bridge.requests WHERE device_id=${id} AND state='queued' AND expires_at>now()
         ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED`;
-      if(!rows.length)return null;
+      if(!rows.length)return {job:null,fullAccessEnabled};
       const claimed=await tx`UPDATE phone_bridge.requests
         SET state='delivered',lease_expires_at=now()+(${LEASE_SECONDS} * interval '1 second'),
             delivery_attempts=delivery_attempts+1
         WHERE id=${rows[0].id} AND state='queued'
         RETURNING id,client_id,tool_name,arguments,approval_required,created_at,expires_at,
           delivery_attempts,max_delivery_attempts,lease_expires_at`;
-      if(!claimed.length)return null;
+      if(!claimed.length)return {job:null,fullAccessEnabled};
       await tx`INSERT INTO phone_bridge.audit_log(device_id,client_id,actor,action,request_id,outcome,metadata)
         VALUES(${id},${claimed[0].client_id},'phone','deliver',${claimed[0].id},'delivered',
           ${tx.json({leaseSeconds:LEASE_SECONDS,attempt:claimed[0].delivery_attempts})})`;
-      return claimed[0];
+      return {job:claimed[0],fullAccessEnabled};
     });
     await sql`UPDATE phone_bridge.devices SET last_seen_at=now() WHERE device_id=${id}`;
-    const fullAccessEnabled=Boolean(d[0].full_access_enabled);
+    const {job,fullAccessEnabled}=pollResult;
     if(!job)return send(res,200,{job:null,fullAccessEnabled});
     const {client_id,...safeJob}=job;
     safeJob.authenticatedProvider=client_id!==null;
