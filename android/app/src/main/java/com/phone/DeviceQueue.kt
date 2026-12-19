@@ -234,16 +234,17 @@ class DevicePollWorker(context: Context, parameters: WorkerParameters) :
                 val requestId = job.optString("id")
                 if (requestId.isBlank()) throw IOException("The bridge returned a request without an ID.")
                 val fullAccess = SecurityPreferences.isFullAccessEnabled(applicationContext)
-                ApprovalStore.save(applicationContext, job, locallyApproved = fullAccess)
+                val requiresApproval = DeviceSecurityPolicy.requiresApproval(fullAccess)
+                ApprovalStore.save(applicationContext, job, locallyApproved = !requiresApproval)
                 try {
-                    val nextState = if (fullAccess) "executing" else "awaiting_approval"
+                    val nextState = if (requiresApproval) "awaiting_approval" else "executing"
                     val acknowledgement = DeviceApi.post(
                         "/ack", credentials,
                         JSONObject().put("requestId", requestId).put("state", nextState)
                     )
                     if (!acknowledgement.optBoolean("accepted", false)) {
                         ApprovalStore.remove(applicationContext, requestId)
-                    } else if (fullAccess) {
+                    } else if (!requiresApproval) {
                         DeviceQueueScheduler.enqueueAction(applicationContext, requestId, approved = true)
                     }
                 } catch (conflict: DeviceConflictException) {
@@ -314,6 +315,9 @@ class DeviceActionWorker(context: Context, parameters: WorkerParameters) :
 private object DeviceOperationRunner {
     fun execute(context: Context, job: JSONObject): JSONObject {
         val tool = job.optString("tool_name")
+        if (!DeviceSecurityPolicy.supportsReadOnlyOperation(tool)) {
+            throw IllegalArgumentException("This operation is not supported by the installed app.")
+        }
         val args = job.optJSONObject("arguments") ?: JSONObject()
         return when (tool) {
             "phone_status" -> JSONObject()
