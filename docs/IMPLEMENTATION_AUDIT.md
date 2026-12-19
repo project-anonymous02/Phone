@@ -19,7 +19,7 @@ This document compares the Phone plan with code currently present on `main`. “
 | Persistent approval inbox | App-private SharedPreferences inbox and Connection > Status approval panel | Implemented foundation; physical UI test pending |
 | Approval state transitions | Backend `awaiting_approval` and `executing` states; paired-device acknowledgement | Implemented backend |
 | Operation dispatcher | Read-only `phone_status/list/search/stat/read` via Android storage APIs and persisted SAF grants | Implemented in code; runtime acceptance pending |
-| “Izin Penuh” | Persisted opt-in preference; skips per-operation confirmation when enabled | Implemented in code; OS permissions remain mandatory |
+| “Izin Penuh” | Persisted opt-in preference; confirmation dialog; skips per-operation confirmation when enabled | Implemented in code; OS permissions remain mandatory |
 | File write/copy/move/rename/delete | Not available as MCP operations | Not implemented |
 | Connection > Log | UI placeholder only; no audit-log retrieval API/UI | Not implemented |
 | Provider identity and isolation | Single shared MCP bearer token; actor identity remains generic | Not implemented |
@@ -27,7 +27,7 @@ This document compares the Phone plan with code currently present on `main`. “
 | Idempotency/replay protection | Device bearer auth and bounded lease retry exist; operation idempotency keys are absent | Partial |
 | Room/DataStore | Approval queue currently uses app-private SharedPreferences | Not implemented |
 | FCM push wake-up | Not implemented |
-| Full security test matrix | Bridge helper/state tests and existing Android storage tests; no full API/device matrix | Partial |
+| Full security test matrix | Bridge helper/state/argument tests and existing Android storage tests; no full API/device matrix | Partial |
 | Production deployment | Vercel production deployment and GitHub CI pipeline | Deployed; not production-ready |
 
 ## End-to-end integration
@@ -38,7 +38,8 @@ This is a major integration step, but it has **not yet been tested on the physic
 
 ## Security boundaries and caveats
 
-- Approval is the default. Enabling “Izin Penuh” is an explicit local opt-in that bypasses per-operation confirmation. It does not grant Android OS permissions or bypass persisted SAF URI grants.
+- Vercel SSO protection is configured for preview deployments only. Production deployment URLs are reachable by Android/MCP clients, which cannot complete interactive Vercel team SSO. This does **not** make the API anonymous: MCP requests require `MCP_ACCESS_TOKEN`; device endpoints require the paired device token; pairing requires a one-time 80-bit code that expires after five minutes.
+- Approval is the default. Enabling “Izin Penuh” requires a confirmation dialog and is an explicit local opt-in that bypasses per-operation confirmation. It does not grant Android OS permissions or persisted SAF URI grants.
 - Only read-only operations are currently implemented. There is no shell/root execution or access to other apps' private data.
 - Device tokens are encrypted at rest with Android Keystore and are never sent in URLs. MCP and device credentials remain separate.
 - The device queue uses a 90-second lease with up to five delivery attempts. Once the app acknowledges `awaiting_approval`, the lease is cleared and the request remains subject to its overall 10-minute expiry.
@@ -62,8 +63,8 @@ This is a major integration step, but it has **not yet been tested on the physic
 
 ## Verification snapshot
 
-- Bridge CI passed for commit `f076329567bacc3741d4ca6c42c3fb0f975d31e1`: syntax checks and request-policy/security tests succeeded.
-- The Android CI run for commit `85093cf0865ab1f19d08df35adbec914f2672ab0` was still running when this audit was updated; check the latest run before treating the worker build as verified.
+- Bridge CI passed for commit `f2b5e0f5dd5775be6a4d2284819b87f143b3a902`: syntax checks and validation/security tests succeeded.
+- Android CI for the worker code was still running when this audit was updated; check the latest run before treating the build as verified.
 - Supabase request lease and approval-state migrations are applied; schema columns and the expanded state constraint were queried.
-- Vercel deployments are automatically triggered from `main`; verify the latest deployment after the final code commit.
+- Vercel production SSO was changed to preview-only. Unauthenticated POST probes now reach application handlers and return application-level 401/400 responses instead of Vercel's protected-deployment 401 page.
 - No physical-device end-to-end test has been performed yet.

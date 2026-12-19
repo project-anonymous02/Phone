@@ -18,6 +18,8 @@ See [Implementation audit](docs/IMPLEMENTATION_AUDIT.md) for the plan-vs-code ma
 
 ## Security boundaries
 
+- Vercel SSO protection is retained for preview deployments. Production API routes are reachable without Vercel SSO because Android and MCP clients cannot complete Vercel team login.
+- Production API access is enforced in application code: MCP calls require the separate `MCP_ACCESS_TOKEN`; phone routes require the paired device token; pairing requires a one-time, short-lived code.
 - Per-operation approval is the default.
 - “Izin Penuh” is an explicit local opt-in that bypasses per-operation confirmation only; Android OS permissions and SAF URI grants remain authoritative.
 - Only app-owned roots and explicitly granted SAF trees are accessible.
@@ -31,4 +33,4 @@ Open `android/` in Android Studio with JDK 17+ and Android SDK 35. CI builds the
 
 ## Verification
 
-A successful build or CI run is not an end-to-end acceptance test. Pairing, background polling, approvals, file reads, denial, unpair, and process-death recovery must be tested on the physical Android device.
+A successful build or CI run is not an end-to-end acceptance test. Pairing, background polling, approvals, file reads, denial, unpair, network loss, and process-death recovery must be tested on the physical Android device.
