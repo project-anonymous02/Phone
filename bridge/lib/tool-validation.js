@@ -65,6 +65,22 @@ function validateToolArguments(name,args){
   if(a.overwrite!==undefined&&(typeof a.overwrite!=="boolean"||name!=="phone_copy_file"))throw new Error("overwrite is only supported as a boolean for phone_copy_file.");
   return a;
  }
+ if(name==="phone_get_logs"||name==="phone_get_pending_requests"){
+  keys(a,["limit"]);
+  if(a.limit!==undefined&&(!Number.isSafeInteger(a.limit)||a.limit<1||a.limit>100))throw new Error("limit must be between 1 and 100.");
+  return a;
+ }
+ if(name==="phone_get_permissions"||name==="phone_connection_info"||name==="phone_performance_info"){
+  keys(a,[]); return a;
+ }
+ if(name==="phone_directory_changes"){
+  keys(a,["rootId","relativePath","maxDepth","maxEntries"]);
+  if(typeof a.rootId!=="string"||!ROOT_ID_PATTERN.test(a.rootId))throw new Error("A valid rootId is required.");
+  if(a.relativePath!==undefined)rootPath(a);
+  if(a.maxDepth!==undefined&&(!Number.isSafeInteger(a.maxDepth)||a.maxDepth<0||a.maxDepth>8))throw new Error("maxDepth must be between 0 and 8.");
+  if(a.maxEntries!==undefined&&(!Number.isSafeInteger(a.maxEntries)||a.maxEntries<1||a.maxEntries>500))throw new Error("maxEntries must be between 1 and 500.");
+  return a;
+ }
  if(name==="phone_validate_json"){
   keys(a,["rootId","relativePath"]); rootPath(a); return a;
  }

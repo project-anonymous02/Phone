@@ -100,3 +100,18 @@ test("validates safe bounded ZIP paths and file counts",()=>{
  assert.throws(()=>validateToolArguments("phone_compress_files",{rootId:"shared_storage",paths:Array(51).fill("a"),archivePath:"a.zip"}));
  assert.throws(()=>validateToolArguments("phone_compress_files",{rootId:"shared_storage",paths:["a","a"],archivePath:"a.zip"}));
 });
+
+
+test("validates provider-scoped diagnostics limits",()=>{
+ assert.deepEqual(validateToolArguments("phone_get_logs",{limit:20}),{limit:20});
+ assert.deepEqual(validateToolArguments("phone_get_pending_requests",{}),{});
+ assert.throws(()=>validateToolArguments("phone_get_logs",{limit:101}));
+});
+
+test("validates Android diagnostics and bounded directory snapshots",()=>{
+ assert.deepEqual(validateToolArguments("phone_get_permissions",{}),{});
+ assert.deepEqual(validateToolArguments("phone_connection_info",{}),{});
+ assert.deepEqual(validateToolArguments("phone_performance_info",{}),{});
+ assert.deepEqual(validateToolArguments("phone_directory_changes",{rootId:"shared_storage",maxDepth:8,maxEntries:500}),{rootId:"shared_storage",maxDepth:8,maxEntries:500});
+ assert.throws(()=>validateToolArguments("phone_directory_changes",{rootId:"shared_storage",maxEntries:501}));
+});

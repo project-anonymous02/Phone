@@ -15,7 +15,8 @@ internal object DeviceSecurityPolicy {
         "phone_edit_file", "phone_replace_text", "phone_insert_text",
         "phone_read_file_range", "phone_batch_stat", "phone_file_preview",
         "phone_folder_size", "phone_generate_directory_tree", "phone_validate_json", "phone_patch_json",
-        "phone_compress_files", "phone_extract_archive"
+        "phone_compress_files", "phone_extract_archive", "phone_get_permissions",
+        "phone_connection_info", "phone_performance_info", "phone_directory_changes"
     )
 
     fun requiresApproval(fullAccessEnabled: Boolean, authenticatedProvider: Boolean): Boolean =

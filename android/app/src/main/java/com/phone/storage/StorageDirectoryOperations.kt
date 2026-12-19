@@ -26,11 +26,11 @@ object StorageDirectoryOperations {
         var truncated = false
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
-            val listed = node.file.listFiles()
-            if (listed == null) { truncated = true; continue }
-            val children = listed.sortedBy { it.name.lowercase() }
-            for (child in children) {
+            val stream = try { Files.newDirectoryStream(node.file.toPath()) } catch (_: Exception) { truncated = true; continue }
+            try {
+            for (childPath in stream) {
                 if (visited >= maxEntries) { truncated = true; break }
+                val child = childPath.toFile()
                 if (runCatching { Files.isSymbolicLink(child.toPath()) }.getOrDefault(true)) continue
                 val canonical = runCatching { child.canonicalFile }.getOrNull() ?: continue
                 if (!SafePathResolver.isWithinRoot(base, canonical)) continue
@@ -43,7 +43,7 @@ object StorageDirectoryOperations {
                             .put("type", "directory"))
                     }
                     if (node.depth < maxDepth) queue.add(Node(child, childPath, node.depth + 1))
-                    else if (child.list()?.isNotEmpty() == true) truncated = true
+                    else truncated = true
                 } else if (child.isFile) {
                     files++
                     bytes += child.length()
@@ -53,6 +53,7 @@ object StorageDirectoryOperations {
                     }
                 }
             }
+            } finally { stream.close() }
             if (truncated && visited >= maxEntries) break
         }
         return if (tool == "phone_folder_size") {

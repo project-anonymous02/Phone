@@ -7,7 +7,9 @@
 - `phone_search` — bounded filename search inside an app-owned root or persisted SAF tree.
 - `phone_stat` — read metadata for an authorized item.
 - `phone_read` — read up to 1 MiB and return Base64-encoded bytes.
-- `phone_storage_info`, `phone_battery`, `phone_network_info`, `phone_app_list`, `phone_device_info`, `phone_media_list`, `phone_recent_files`, `phone_screen_info`, `phone_system_info` — bounded device and system metadata.
+- `phone_storage_info`, `phone_battery`, `phone_network_info`, `phone_app_list`, `phone_device_info`, `phone_media_list`, `phone_recent_files`, `phone_screen_info`, `phone_system_info`, `phone_get_permissions`, `phone_connection_info`, `phone_performance_info` — bounded device, permission, connection, and system metadata.
+- `phone_directory_changes` — compare bounded metadata snapshots between calls; it is not a real-time filesystem watcher.
+- `phone_get_logs` and `phone_get_pending_requests` — authenticated-provider scoped server diagnostics; providers see only their own rows, admins see all, anonymous clients are denied.
 - `phone_file_exists`, `phone_file_hash`, `phone_compare_files`, `phone_file_preview`, `phone_folder_size`, `phone_generate_directory_tree` — bounded existence, SHA-256, byte comparison, text preview, folder-size, and tree operations.
 - `phone_read_file_range` — bounded offset/length reads (the existing `phone_read` already supports the same range parameters).
 - `phone_batch_stat` — metadata for up to 50 paths in one approved filesystem root.
@@ -53,7 +55,7 @@ The paired phone calls an authenticated device log endpoint and displays the lat
 
 ## Not yet implemented
 
-- The remaining diagnostics/monitoring tools.
+- Multi-operation batching (`phone_multi_execution`).
 - File writes through SAF document providers; current mutation and ZIP support is limited to filesystem-backed approved roots.
 - Recoverable delete.
 - FCM push wake-up or a foreground service for real-time delivery.

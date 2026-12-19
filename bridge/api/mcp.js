@@ -24,13 +24,19 @@ const publicTools = [
   { name:"phone_file_preview", description:"Preview the first 8 KiB of a readable UTF-8 text file up to 1 MiB; binary files are rejected.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
   { name:"phone_folder_size", description:"Calculate folder size with bounded depth and entry count; symlinks are skipped.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},maxDepth:{type:"integer",minimum:0,maximum:12},maxEntries:{type:"integer",minimum:1,maximum:2000}},required:["rootId"],additionalProperties:false} },
   { name:"phone_generate_directory_tree", description:"Generate a bounded directory tree with file sizes; symlinks are skipped.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},maxDepth:{type:"integer",minimum:0,maximum:12},maxEntries:{type:"integer",minimum:1,maximum:200}},required:["rootId"],additionalProperties:false} },
+  { name:"phone_get_permissions", description:"Report Android runtime permissions, all-files access, notification permission, and counts of persisted SAF grants without exposing URI values.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_connection_info", description:"Report pairing presence and network connectivity without returning device credentials.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_performance_info", description:"Report bounded system/app memory, heap, processor, uptime, and process CPU metrics.", inputSchema:{type:"object",properties:{},additionalProperties:false} },
+  { name:"phone_directory_changes", description:"Compare bounded directory metadata snapshots since the previous call; tracks names, sizes, and modification times only.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",maxLength:2048},maxDepth:{type:"integer",minimum:0,maximum:8},maxEntries:{type:"integer",minimum:1,maximum:500}},required:["rootId"],additionalProperties:false} },
   { name:"phone_validate_json", description:"Validate a UTF-8 JSON document using strict JSON token parsing and report its top-level type.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
   { name:"phone_file_exists", description:"Check whether a path exists inside an approved filesystem root.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
   { name:"phone_file_hash", description:"Compute a SHA-256 hash for a readable file up to 1 MiB in an approved filesystem root.", inputSchema:{type:"object",properties:{rootId:{type:"string"},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
   { name:"phone_compare_files", description:"Compare two readable files up to 1 MiB each within the same approved filesystem root.", inputSchema:{type:"object",properties:{rootId:{type:"string"},pathA:{type:"string",minLength:1,maxLength:2048},pathB:{type:"string",minLength:1,maxLength:2048}},required:["rootId","pathA","pathB"],additionalProperties:false} },
   { name:"phone_request_status", description:"Check the state/result of a request created with this MCP client credential.", inputSchema:{type:"object",properties:{requestId:{type:"string",minLength:36,maxLength:36}},required:["requestId"],additionalProperties:false} }
 ];
-const writeTools = [
+const authenticatedTools = [
+  { name:"phone_get_logs", description:"Read recent audit events for this authenticated MCP provider; admin sees all providers. Anonymous clients are denied.", inputSchema:{type:"object",properties:{limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false} },
+  { name:"phone_get_pending_requests", description:"List pending requests belonging only to this authenticated provider; admin sees all providers. Anonymous clients are denied.", inputSchema:{type:"object",properties:{limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false} },
   { name:"phone_write_file", description:"Create a file or replace an existing file only when overwrite=true. Writes are limited to an approved app-accessible storage root and 1 MiB.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048},contentBase64:{type:"string",maxLength:1400000},overwrite:{type:"boolean"}},required:["rootId","relativePath","contentBase64"],additionalProperties:false} },
   { name:"phone_append_file", description:"Append up to 1 MiB to an existing file in an approved app-accessible storage root; resulting file is capped at 1 MiB.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048},contentBase64:{type:"string",maxLength:1400000}},required:["rootId","relativePath","contentBase64"],additionalProperties:false} },
   { name:"phone_create_directory", description:"Create one directory beneath an existing directory in an approved app-accessible storage root.", inputSchema:{type:"object",properties:{rootId:{type:"string",minLength:1,maxLength:64},relativePath:{type:"string",minLength:1,maxLength:2048}},required:["rootId","relativePath"],additionalProperties:false} },
@@ -49,7 +55,7 @@ const adminTools = [
   { name:"phone_revoke_mcp_client", description:"Revoke a provider credential by clientId. Admin credential required.", inputSchema:{type:"object",properties:{clientId:{type:"string",minLength:36,maxLength:36}},required:["clientId"],additionalProperties:false} }
 ];
 const mutatingOperations = new Set(["phone_write_file","phone_append_file","phone_create_directory","phone_copy_file","phone_rename_file","phone_edit_file","phone_replace_text","phone_insert_text","phone_patch_json","phone_compress_files","phone_extract_archive"]);
-const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read","phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info","phone_media_list","phone_recent_files","phone_screen_info","phone_system_info","phone_file_exists","phone_file_hash","phone_compare_files","phone_read_file_range","phone_batch_stat","phone_file_preview","phone_folder_size","phone_generate_directory_tree","phone_validate_json",...mutatingOperations]);
+const operations = new Set(["phone_status","phone_list","phone_search","phone_stat","phone_read","phone_storage_info","phone_battery","phone_network_info","phone_app_list","phone_device_info","phone_media_list","phone_recent_files","phone_screen_info","phone_system_info","phone_file_exists","phone_file_hash","phone_compare_files","phone_read_file_range","phone_batch_stat","phone_file_preview","phone_folder_size","phone_generate_directory_tree","phone_validate_json","phone_get_permissions","phone_connection_info","phone_performance_info","phone_directory_changes",...mutatingOperations]);
 function send(res,status,body) { res.statusCode=status; res.setHeader("content-type","application/json; charset=utf-8"); res.setHeader("cache-control","no-store"); res.end(JSON.stringify(body)); }
 function rpcError(id,code,message) { return {jsonrpc:"2.0",id:id??null,error:{code,message}}; }
 async function authenticateMcp(req) {
@@ -142,6 +148,22 @@ async function toolCall(name,args,client) {
     if(!rows.length)throw new Error("Request not found for this MCP client.");
     return rows[0];
   }
+  if(name==="phone_get_logs"){
+    if(client.anonymous)throw new Error("Authentication required to read audit logs.");
+    const a=validateToolArguments(name,args),limit=a.limit??50;
+    const rows=client.admin
+      ? await sql`SELECT a.id,a.action,a.outcome,a.request_id,a.created_at,COALESCE(c.name,'MCP admin / legacy') AS client_name FROM phone_bridge.audit_log a LEFT JOIN phone_bridge.mcp_clients c ON c.id=a.client_id WHERE a.device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1) ORDER BY a.id DESC LIMIT ${limit}`
+      : await sql`SELECT a.id,a.action,a.outcome,a.request_id,a.created_at,c.name AS client_name FROM phone_bridge.audit_log a LEFT JOIN phone_bridge.mcp_clients c ON c.id=a.client_id WHERE a.client_id=${client.id} ORDER BY a.id DESC LIMIT ${limit}`;
+    return {logs:rows.map(row=>({id:row.id,action:row.action,outcome:row.outcome,requestId:row.request_id,createdAt:row.created_at,clientName:row.client_name}))};
+  }
+  if(name==="phone_get_pending_requests"){
+    if(client.anonymous)throw new Error("Authentication required to list pending requests.");
+    const a=validateToolArguments(name,args),limit=a.limit??50;
+    const rows=client.admin
+      ? await sql`SELECT id,tool_name,state,created_at,expires_at,approval_required FROM phone_bridge.requests WHERE device_id=(SELECT device_id FROM phone_bridge.devices WHERE enabled=true ORDER BY paired_at DESC LIMIT 1) AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at>now() ORDER BY created_at DESC LIMIT ${limit}`
+      : await sql`SELECT id,tool_name,state,created_at,expires_at,approval_required FROM phone_bridge.requests WHERE client_id=${client.id} AND state IN ('queued','delivered','awaiting_approval','executing') AND expires_at>now() ORDER BY created_at DESC LIMIT ${limit}`;
+    return {requests:rows};
+  }
   if(mutatingOperations.has(name)&&client.anonymous)throw new Error("Authentication required for file modifications.");
   if(!operations.has(name))throw new Error("Unknown tool.");
   const a=validateToolArguments(name,args);
@@ -167,7 +189,7 @@ module.exports = async function handler(req,res) {
   if(m.method.startsWith("notifications/")){res.statusCode=202;return res.end();}
   if(m.method==="initialize")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{protocolVersion:["2025-06-18","2025-03-26","2024-11-05"].includes(m.params&&m.params.protocolVersion)?m.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"phone-bridge",version:"0.2.0"}}});
   if(m.method==="ping")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{}});
-  if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.anonymous?publicTools:[...writeTools,...(client.admin?adminTools:[]),...publicTools]}});
+  if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.anonymous?publicTools:[...authenticatedTools,...(client.admin?adminTools:[]),...publicTools]}});
   if(m.method==="tools/call"){
     const name=m.params&&m.params.name,args=m.params&&m.params.arguments||{};
     try{const result=await toolCall(name,args,client);return send(res,200,{jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:JSON.stringify(result)}]}});}
