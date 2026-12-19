@@ -1,46 +1,54 @@
 # MCP tools
 
-## Read-only operations
+## Read-only phone operations
 
-The authenticated MCP gateway exposes these operations:
+- `phone_status` — request device model, manufacturer, Android SDK, package name, and capture time.
+- `phone_list` — list a directory inside an app-owned root or persisted SAF tree.
+- `phone_search` — bounded filename search inside an app-owned root or persisted SAF tree.
+- `phone_stat` — read metadata for an authorized item.
+- `phone_read` — read up to 1 MiB and return Base64-encoded bytes.
+- `phone_request_status` — check a request created by the same provider credential (admin credentials can inspect all requests).
 
-- `phone_create_pairing_code` — creates a one-time pairing code.
-- `phone_status` — returns device model, manufacturer, Android SDK, package name, and capture time.
-- `phone_list` — lists a directory inside an app-owned storage root or a persisted SAF tree.
-- `phone_search` — performs bounded filename search inside an app-owned root or persisted SAF tree.
-- `phone_stat` — returns metadata for an item inside an authorized root/tree.
-- `phone_read` — reads a bounded window of up to 1 MiB and returns Base64-encoded bytes.
-- `phone_request_status` — returns queue state, result, or failure details for a request UUID.
+## Admin-only credential tools
 
-The gateway exposes JSON-RPC `initialize`, `ping`, `tools/list`, and `tools/call` over authenticated POST requests. Device pairing, polling, acknowledgement, and result-submission endpoints are implemented.
+The master `MCP_ACCESS_TOKEN` is the admin credential. It can call:
+
+- `phone_create_pairing_code` — create a one-time 20-hex pairing code (five-minute expiry).
+- `phone_create_mcp_client` — create a named provider credential. The 256-bit token is returned once; copy it directly into that provider's MCP configuration.
+- `phone_list_mcp_clients` — list provider names, IDs, creation/last-seen times, and revocation status. Token values are never returned.
+- `phone_revoke_mcp_client` — revoke a provider token immediately.
+
+Each provider must use its own token. Provider identity is derived from the token hash stored server-side, not from spoofable request headers. A client token can only inspect the status of requests it created. The phone owner can see activity from all clients in Connection > Log.
 
 ## Request lifecycle
 
-1. MCP validates the input and queues a request for the currently paired device.
-2. The Android WorkManager poller claims the request using a short delivery lease.
-3. The app persists the request locally and acknowledges `awaiting_approval` by default.
-4. The user can approve or deny the request in Connection > Status.
-5. If “Izin Penuh” is explicitly enabled, per-operation confirmation is skipped; Android OS permissions and SAF grants are still required.
+1. An authenticated provider submits a read-only operation; the gateway validates the exact root/SAF selector, path shape, and size limits.
+2. The request is queued for the paired device and attributed to the provider credential.
+3. Android WorkManager claims it using a short delivery lease.
+4. The app persists the request and acknowledges `awaiting_approval` by default.
+5. The user can approve or deny in Connection > Status. Enabling “Izin Penuh” after a confirmation dialog skips per-operation approval, but never bypasses Android OS permissions or SAF grants.
 6. The action worker runs the read-only operation using Android APIs and submits a bounded result.
-7. The MCP client checks `phone_request_status` for completion.
+7. The provider checks `phone_request_status` for completion.
 
-WorkManager delivery is best-effort, not real-time. The worker uses network constraints and retry/backoff; FCM wake-up is not implemented. Requests expire after ten minutes.
+WorkManager delivery is best-effort, not real-time. It uses network constraints and retry/backoff; FCM wake-up is not implemented. Requests expire after ten minutes.
+
+## Connection > Log
+
+The paired phone calls an authenticated device log endpoint and displays the latest 50 sanitized events: provider name, operation/action, outcome, timestamp, and short request ID. It does not return file contents, arguments, bearer tokens, or token hashes.
 
 ## Security boundaries
 
-- Server-side validation rejects unknown fields, mixed root/SAF selectors, path traversal, invalid UUIDs, and out-of-range read/search limits.
+- MCP requests require either the master admin token or a distinct provider token.
+- Device endpoints require the paired device token; pairing requires a one-time short-lived code.
 - App-owned paths are re-resolved and checked against their canonical root at execution time.
-- SAF operations require a persisted read grant and re-check containment/permission when executed.
+- SAF operations require a persisted read grant and re-check it at execution time.
 - No shell/root operations, file writes, deletes, or access to another app's private storage are exposed.
-- File reads are capped at 1 MiB. The result endpoint allows bounded Base64/JSON overhead.
-- Device tokens authenticate the phone separately from the MCP bearer token.
+- File reads are capped at 1 MiB; result payloads are bounded to 1.5 MiB.
+- Production Vercel SSO is disabled so Android/MCP clients can reach the API; preview deployments retain SSO. Application-level authentication is mandatory on sensitive routes.
 
 ## Not yet implemented
 
 - File write/edit, copy/move/rename, mkdir, and recoverable delete.
 - FCM push wake-up or a foreground service for real-time delivery.
-- Provider-specific client identity/credential isolation and a synchronized Connection > Log screen.
-- Idempotency keys for all side-effecting actions, provider-level replay isolation, and the complete adversarial security test matrix.
-- Physical-device acceptance testing for pairing, background delivery, approval/deny, reads, unpair, network loss, and process-death recovery.
-
-Do not describe the project as production-ready until those items and the physical-device tests are complete.
+- Idempotency keys for all side-effecting actions and the complete adversarial security test matrix.
+- Physical-device acceptance testing for pairing, background delivery, approval/deny, reads, logs, unpair, network loss, and process-death recovery.

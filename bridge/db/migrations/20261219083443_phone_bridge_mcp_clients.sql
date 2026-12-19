@@ -1,0 +1,2 @@
+-- Duplicate no-op migration retained to match the second recorded Supabase migration entry.
+-- The provider credential table and client_id columns were already applied by 20261219083334.
