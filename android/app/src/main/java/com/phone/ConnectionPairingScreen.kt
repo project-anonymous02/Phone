@@ -129,10 +129,7 @@ internal fun ConnectionPairingScreen(section: ConnectionSection, onSectionChange
                     }
                 }
             }
-            ConnectionSection.Log -> {
-                Text("MCP activity", style = MaterialTheme.typography.headlineSmall)
-                Text("Provider request logs will appear here after the device queue is connected.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            ConnectionSection.Log -> DeviceLogPanel(paired)
         }
     }
 }

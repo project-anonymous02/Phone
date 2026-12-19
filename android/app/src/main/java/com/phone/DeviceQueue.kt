@@ -193,7 +193,7 @@ internal object DeviceQueueScheduler {
 private class DeviceUnauthorizedException : IOException("The paired device credential was rejected.")
 private class DeviceConflictException : IOException("The request is no longer active.")
 
-private object DeviceApi {
+internal object DeviceApi {
     fun post(path: String, credentials: DeviceCredentials, body: JSONObject): JSONObject {
         val connection = (URL(DEVICE_API_BASE + path).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
