@@ -8,7 +8,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 
-internal data class StorageReadResult(
+data class StorageReadResult(
     val bytes: ByteArray,
     val offset: Long,
     val requestedBytes: Int,
