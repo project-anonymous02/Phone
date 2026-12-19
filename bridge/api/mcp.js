@@ -107,7 +107,7 @@ module.exports = async function handler(req,res) {
   let m;try{m=JSON.parse(raw);}catch{return send(res,400,rpcError(null,-32700,"Parse error"));}
   if(!m||m.jsonrpc!=="2.0"||typeof m.method!=="string")return send(res,400,rpcError(m&&m.id,-32600,"Invalid Request"));
   if(m.method.startsWith("notifications/")){res.statusCode=202;return res.end();}
-  if(m.method==="initialize")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{protocolVersion:["2025-03-26","2024-11-05"].includes(m.params&&m.params.protocolVersion)?m.params.protocolVersion:"2025-03-26",capabilities:{tools:{}},serverInfo:{name:"phone-bridge",version:"0.2.0"}}});
+  if(m.method==="initialize")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{protocolVersion:["2025-06-18","2025-03-26","2024-11-05"].includes(m.params&&m.params.protocolVersion)?m.params.protocolVersion:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"phone-bridge",version:"0.2.0"}}});
   if(m.method==="ping")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{}});
   if(m.method==="tools/list")return send(res,200,{jsonrpc:"2.0",id:m.id,result:{tools:client.admin?[...adminTools,...publicTools]:publicTools}});
   if(m.method==="tools/call"){
