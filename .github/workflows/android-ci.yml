@@ -57,3 +57,7 @@ jobs:
       - name: Assemble debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug
+
+      - name: Run unit tests
+        working-directory: android
+        run: gradle --no-daemon :app:testDebugUnitTest

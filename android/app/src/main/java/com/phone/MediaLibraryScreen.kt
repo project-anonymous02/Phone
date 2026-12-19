@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-private enum class MediaKind(val label: String) {
+internal enum class MediaKind(val label: String) {
     Images("Photos"), Videos("Videos"), Audio("Audio")
 }
 
