@@ -1,12 +1,13 @@
 const {getDb}=require("../../lib/db");
 const {sha256,constantTimeEqual,bearer,validDeviceId}=require("../../lib/security");
+const {isAcknowledgementState}=require("../../lib/request-policy");
 function send(res,status,body){res.statusCode=status;res.setHeader("content-type","application/json");res.setHeader("cache-control","no-store");res.end(JSON.stringify(body));}
 module.exports=async function(req,res){
   if(req.method!=="POST"){res.setHeader("allow","POST");return send(res,405,{error:"Method not allowed"});}
   let b;try{b=typeof req.body==="string"?JSON.parse(req.body):req.body||{};}catch{return send(res,400,{error:"Invalid JSON"});}
   if(Buffer.byteLength(JSON.stringify(b))>4096)return send(res,413,{error:"Request too large"});
   const id=req.headers["x-phone-device-id"],token=bearer(req),next=b.state;
-  if(!validDeviceId(id)||!token||!/^[0-9a-f-]{36}$/i.test(String(b.requestId||""))||!["awaiting_approval","executing"].includes(next)){
+  if(!validDeviceId(id)||!token||!/^[0-9a-f-]{36}$/i.test(String(b.requestId||""))||!isAcknowledgementState(next)){
     return send(res,400,{error:"Invalid acknowledgement"});
   }
   try{
